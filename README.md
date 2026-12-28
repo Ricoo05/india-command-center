@@ -37,12 +37,23 @@ This puts an **India Command Center** icon on your desktop. It opens Ray in its 
 
 Rising reports list the Indian states with far more protest or violence news links than usual.
 
+## Agency pilot
+
+The pilot adds accounts and a second person's approval to the same evidence workflow. An analyst adds reports and writes a cited brief, and a different person approves that exact version or asks for changes. Every step is recorded.
+
+```sh
+npm run pilot:setup -- --admin <username> --name "<full name>"
+npm run pilot
+```
+
+It opens at http://pilot.localhost:4291/pilot/ and keeps its accounts and database apart from the desktop app. It is a rehearsal for one computer, with public material and test accounts only. It has not had an independent security or accessibility review. See [the guide](ruthless/backend/PILOT.md) and [the goals and results](docs/agency-pilot-acceptance.md).
+
 ## What it does not do
 
 - **It does not decide that a report is true.** It shows the recorded support, and a person decides.
 - **It does not predict attacks.** On 34 later days, 27% of rising-report warnings were followed by a rise in news links, against 5% by chance. The rule found 23% of the rises. See [how it was tested](ray/docs/early-warning.md).
 - It does not track people, post to social media, or act on its own.
-- It has no sign-in and supports one person on one computer. Do not put it on a public server or use it for sensitive work without a security review.
+- The desktop app has no sign-in and supports one person on one computer. The pilot has accounts, but it also runs on one computer only. Do not put either on a public server or use it for sensitive work without a security review.
 
 Map coverage varies. Aircraft positions are samples, and ship positions near India need an optional AISStream key. Satellite pictures are not live.
 
