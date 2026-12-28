@@ -66,4 +66,3 @@ These need someone other than the authors to look at them before any agency uses
 
 - A reopen reason is stored, but `pilot-1` has no field that returns it.
 - `pilot-1` counts someone as having worked on a case if they wrote a revision. Someone who only sent it for review is not counted. If an admin later makes that person a reviewer, they can review it.
-- Ray's "Open RUTHLESS" link uses `127.0.0.1`, and the pilot answers only at `pilot.localhost`.

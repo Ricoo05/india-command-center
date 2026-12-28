@@ -149,8 +149,10 @@ export function createApp(databasePath = 'data/omnis.sqlite', request: typeof fe
   app.get('/api/environment',async(_req,res)=>res.json(await environment.events()));
   // The combined launcher sets this port when it also starts RUTHLESS.
   app.get('/api/command-center',(_req,res)=>{
+    const pilotPort=Number(process.env.RUTHLESS_PILOT_PORT);
     const port=Number(process.env.RUTHLESS_RESEARCH_PORT);
-    res.json({ruthless:Number.isInteger(port)&&port>=1024&&port<=65535?`http://127.0.0.1:${port}/#ray`:null});
+    const pilot=Number.isInteger(pilotPort)&&pilotPort>=1024&&pilotPort<=65535;
+    res.json({ruthless:pilot?`http://pilot.localhost:${pilotPort}/pilot/`:Number.isInteger(port)&&port>=1024&&port<=65535?`http://127.0.0.1:${port}/#ray`:null});
   });
   app.get('/api/early-warning',(_req,res)=>res.json(earlyWarning.feed()));
   app.post('/api/early-warning/load',(_req,res)=>{earlyWarning.load();res.status(202).json(earlyWarning.feed());});
