@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RUTHLESS_DIST = path.resolve(__dirname, '../../../ruthless/dist');
+// PILOT_UI_TEST_DIST lets a new test be run against an older build, to show that it fails there.
+const RUTHLESS_DIST = process.env.PILOT_UI_TEST_DIST || path.resolve(__dirname, '../../../ruthless/dist');
 const PILOT_PORT = Number(process.env.PILOT_UI_TEST_PORT || 4491);
 const PILOT_ORIGIN = `http://pilot.localhost:${PILOT_PORT}`;
 const RAY_PORT = 4473;
@@ -136,6 +137,13 @@ interface MockServerState {
   nextCaseGetError: { status: number; body: Record<string, unknown> } | null;
   heldCaseGets: Map<string, Gate[]>;
   heldBriefPuts: Map<string, Gate[]>;
+  heldSignOut?: Gate | null;
+  dropSignOuts?: number;
+  heldCreate?: Gate | null;
+  heldSubmit?: Gate | null;
+  nextSubmitError?: Record<string, unknown> | null;
+  cutNextSave?: boolean;
+  lastPersonPatch?: Record<string, unknown> | null;
   rayUnavailable: boolean;
   rayIntakeError: { status: number; body: Record<string, unknown> } | null;
   exportApproved: boolean;
@@ -438,6 +446,16 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
     }
 
     if (p === '/api/pilot/session' && method === 'DELETE') {
+      if (state.dropSignOuts) {
+        state.dropSignOuts -= 1;
+        req.socket.destroy();
+        return;
+      }
+      if (state.heldSignOut) {
+        const g = state.heldSignOut;
+        state.heldSignOut = null;
+        await g.wait();
+      }
       state.signedInAs = null;
       sendJson(res, 200, { signedOut: true });
       return;
@@ -456,6 +474,11 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
 
     if (p === '/api/pilot/cases' && method === 'POST') {
       const body = JSON.parse((await readBody(req)) || '{}') as { title?: string; question?: string; training?: boolean };
+      if (state.heldCreate) {
+        const g = state.heldCreate;
+        state.heldCreate = null;
+        await g.wait();
+      }
       const id = `case-created-${Object.keys(state.cases).length + 1}`;
       const created: CaseState = {
         id,
@@ -567,6 +590,13 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
         return;
       }
       const c = state.cases[briefMatch[1]];
+      if (state.cutNextSave) {
+        state.cutNextSave = false;
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '5000' });
+        res.write('{"case":');
+        setTimeout(() => res.destroy(), 20);
+        return;
+      }
       c.brief = JSON.parse(bodyText) as Brief;
       c.revision += 1;
       c.version = `${c.revision + 1}-9c41d7e2`;
@@ -595,6 +625,17 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
 
     const submitMatch = /^\/api\/pilot\/cases\/([^/]+)\/submit$/.exec(p);
     if (submitMatch && method === 'POST') {
+      if (state.heldSubmit) {
+        const g = state.heldSubmit;
+        state.heldSubmit = null;
+        await g.wait();
+      }
+      if (state.nextSubmitError) {
+        const err = state.nextSubmitError;
+        state.nextSubmitError = null;
+        sendJson(res, 409, err);
+        return;
+      }
       const c = state.cases[submitMatch[1]];
       c.state = 'in_review';
       c.version = '6-9c41d7e2';
@@ -726,6 +767,16 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
       }
       // Exact contract shape for members.add and members.remove (no `case` property)
       sendJson(res, 200, { version: c.version, members: c.members }, { ETag: `"${c.version}"` });
+      return;
+    }
+
+    const personMatch = /^\/api\/pilot\/people\/([^/]+)$/.exec(p);
+    if (personMatch && method === 'PATCH') {
+      const body = JSON.parse((await readBody(req)) || '{}') as Partial<Person>;
+      state.lastPersonPatch = body as Record<string, unknown>;
+      const idx = state.people.findIndex(x => x.id === personMatch[1]);
+      state.people[idx] = { ...state.people[idx], ...body };
+      sendJson(res, 200, { person: state.people[idx] });
       return;
     }
 
@@ -1188,4 +1239,197 @@ test('late replies never replace the open case, clobber drafts, leak errors, or 
   } finally {
     server.close();
   }
+});
+
+const CASE_A = 'case-7f3a91c2d4e5';
+const banner = (page: Page, text: string | RegExp) => page.locator('#pilot-main .pilot-banner', { hasText: text });
+const openCase = async (page: Page, title: string) => {
+  await page.locator('.pilot-case-row', { hasText: title }).getByRole('button', { name: 'Open case' }).click();
+  await expect(page.locator('.pilot-case-head h1')).toHaveText(title);
+};
+const settled = (page: Page) => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+/** Start a pilot page with two cases, sign in, and fail on any page error. */
+async function withPilot(page: Page, username: string, prepare: (state: MockServerState) => void, run: (state: MockServerState, titles: { a: string; b: string }) => Promise<void>) {
+  const state = makeInitialState();
+  const a = state.cases[CASE_A];
+  a.members = [{ id: PEOPLE.asha.id, name: PEOPLE.asha.name, role: 'analyst' }];
+  const b = addSecondCase(state);
+  prepare(state);
+  const server = await startMockPilotServer(state);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, username);
+    await run(state, { a: a.title, b: b.title });
+    expect(errors).toEqual([]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+test('sign-out is reported as done only after the server confirms it', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async state => {
+    // Browsers may retry a dropped request themselves, so drop more than one.
+    state.dropSignOuts = 5;
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(banner(page, 'Sign-out not confirmed')).toBeVisible();
+    await expect(banner(page, 'Signed out')).toHaveCount(0);
+    expect(state.signedInAs).not.toBeNull();
+
+    // The retry must not disturb someone who has started to type.
+    state.dropSignOuts = 0;
+    const gate = createGate();
+    state.heldSignOut = gate;
+    await page.getByRole('button', { name: 'Try signing out again' }).click();
+    await gate.entered;
+    await expect(banner(page, 'Signing out')).toBeVisible();
+    await page.locator('#pilot-username').fill('ravi');
+    gate.release();
+    await expect(banner(page, 'Signed out')).toBeVisible();
+    await expect(page.locator('#pilot-username')).toHaveValue('ravi');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('pilot-username');
+    expect(state.signedInAs).toBeNull();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  });
+});
+
+test('a case created after its dialog was closed is listed without replacing the open case', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async (state, { b }) => {
+    const gate = createGate();
+    state.heldCreate = gate;
+    await page.locator('#pilot-create-case-btn').click();
+    await page.locator('#pilot-new-title').fill('Created while away');
+    await page.locator('#pilot-new-question').fill('Does this stay in the queue?');
+    await page.locator('dialog').getByRole('button', { name: 'Create case', exact: true }).click();
+    await gate.entered;
+    await page.keyboard.press('Escape');
+    await openCase(page, b);
+    await page.locator('#pilot-brief-judgment').fill('Typing in Case B');
+    const reply = page.waitForResponse(x => x.url().endsWith('/api/pilot/cases') && x.request().method() === 'POST');
+    gate.release();
+    await reply;
+    await settled(page);
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(b);
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue('Typing in Case B');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('pilot-brief-judgment');
+    await page.locator('#pilot-back-queue').click();
+    await expect(banner(page, 'Case created')).toContainText('Created while away');
+    await expect(page.locator('.pilot-case-row', { hasText: 'Created while away' })).toBeVisible();
+  });
+});
+
+test('a change refused after the user moved on is reported on the queue only', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async (state, { a, b }) => {
+    const gate = createGate();
+    state.heldSubmit = gate;
+    state.nextSubmitError = { error: 'version_conflict', message: 'The case changed after you opened it. Nothing was saved.' };
+    await openCase(page, a);
+    await page.locator('#pilot-submit-case-btn').click();
+    await gate.entered;
+    await page.locator('#pilot-back-queue').click();
+    await openCase(page, b);
+    const reply = page.waitForResponse(x => x.url().endsWith('/submit'));
+    gate.release();
+    await reply;
+    await settled(page);
+    await expect(page.getByText(/Sending for review: refused/)).toHaveCount(0);
+    await page.locator('#pilot-back-queue').click();
+    await expect(banner(page, 'Sending for review: refused')).toContainText(a);
+    // It belongs to Case A, so it goes away when another case is opened.
+    await openCase(page, b);
+    await expect(banner(page, 'Sending for review: refused')).toHaveCount(0);
+  });
+});
+
+test('unsaved brief text survives a refresh, leaving the case, and typing during a save', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async (state, { a }) => {
+    const judgment = page.locator('#pilot-brief-judgment');
+    const unsaved = page.locator('.pilot-case-head').getByText('Unsaved changes');
+    await openCase(page, a);
+    await expect(unsaved).toBeHidden();
+    await judgment.fill('Typed before a refresh');
+    await expect(unsaved).toBeVisible();
+    await page.getByRole('button', { name: 'Refresh case' }).click();
+    await expect(judgment).toHaveValue('Typed before a refresh');
+    await expect(unsaved).toBeVisible();
+
+    const saving = createGate();
+    state.heldBriefPuts.set(CASE_A, [saving]);
+    await page.locator('#pilot-save-brief-btn').click();
+    await saving.entered;
+    await judgment.fill('Typed before a refresh, and more during the save');
+    saving.release();
+    await expect(banner(page, 'Draft saved')).toContainText('not saved yet');
+    await expect(judgment).toHaveValue('Typed before a refresh, and more during the save');
+    await expect(unsaved).toBeVisible();
+
+    // A save that finishes after leaving is saved: no warning about outdated text.
+    const leaving = createGate();
+    state.heldBriefPuts.set(CASE_A, [leaving]);
+    await page.locator('#pilot-save-brief-btn').click();
+    await leaving.entered;
+    await page.locator('#pilot-back-queue').click();
+    const reply = page.waitForResponse(x => x.url().endsWith('/brief'));
+    leaving.release();
+    await reply;
+    await settled(page);
+    await expect(page.locator('.pilot-case-row', { hasText: a }).getByText('Unsaved text in memory')).toHaveCount(0);
+    await openCase(page, a);
+    await expect(page.locator('#pilot-outdated-draft-banner')).toHaveCount(0);
+    await expect(judgment).toHaveValue('Typed before a refresh, and more during the save');
+    await expect(unsaved).toBeHidden();
+  });
+});
+
+test('a reviewer keeps the note but not the decision when the case changes', async ({ page }) => {
+  const inReview = (state: MockServerState) => {
+    const c = state.cases[CASE_A];
+    c.state = 'in_review';
+    c.members.push({ id: PEOPLE.ravi.id, name: PEOPLE.ravi.name, role: 'reviewer' });
+    c.submission = { id: 'sub-51d0c7', revision: c.revision, at: '2026-12-28T10:29:00.000Z', by: { id: PEOPLE.asha.id, name: PEOPLE.asha.name } };
+  };
+  await withPilot(page, 'ravi', inReview, async (state, { a }) => {
+    const note = page.locator('#pilot-review-feedback');
+    await openCase(page, a);
+    await note.fill('Check the second source.');
+    await page.getByRole('radio', { name: 'Approve this revision' }).check();
+    await page.locator('#pilot-review-sources').check();
+    await page.locator('#pilot-back-queue').click();
+    state.cases[CASE_A].version = '9-9c41d7e2';
+    await openCase(page, a);
+    await expect(note).toHaveValue('Check the second source.');
+    await expect(page.locator('input[name=pilot-decision]:checked')).toHaveCount(0);
+    await expect(page.locator('#pilot-review-sources')).not.toBeChecked();
+    await expect(banner(page, 'This case changed')).toBeVisible();
+  });
+});
+
+test('a save reply cut off midway leaves the text in place and the editor usable', async ({ page }) => {
+  await withPilot(page, 'asha', state => { state.cutNextSave = true; }, async (_state, { a }) => {
+    await openCase(page, a);
+    await page.locator('#pilot-brief-judgment').fill('Kept after a cut reply');
+    await page.locator('#pilot-save-brief-btn').click();
+    await expect(page.locator('#pilot-panel-brief').getByText(/not responding/)).toBeVisible();
+    await expect(page.locator('#pilot-save-brief-btn')).toBeEnabled();
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue('Kept after a cut reply');
+  });
+});
+
+test('an admin can change a name and role, sending only what changed', async ({ page }) => {
+  await withPilot(page, 'meera', () => {}, async state => {
+    await page.getByRole('button', { name: 'People & access' }).click();
+    const row = page.getByRole('row', { name: /ravi/ });
+    await row.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.getByRole('dialog')).toContainText('signs this person out');
+    await page.locator('#pilot-e-role').selectOption('analyst');
+    await page.getByRole('button', { name: 'Save account' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row).toContainText('Analyst');
+    expect(state.lastPersonPatch).toEqual({ role: 'analyst' });
+  });
 });

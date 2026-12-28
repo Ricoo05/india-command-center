@@ -416,6 +416,8 @@ body.pilot-body {
 }
 
 /* ---------- Badges (always text + color) ---------- */
+.pilot-badge[hidden] { display: none; }
+
 .pilot-badge {
   display: inline-flex;
   align-items: center;

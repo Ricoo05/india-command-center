@@ -352,13 +352,19 @@ export async function pilotRequest(path, options = {}) {
     credentials: 'same-origin',
     cache: 'no-store',
   };
+  if (options.timeoutMs) init.signal = AbortSignal.timeout(options.timeoutMs);
   if (isMutation) {
     init.body = JSON.stringify(options.body !== undefined ? options.body : {});
   }
 
+  // Read the body here too: a reply can be cut off after its headers have arrived.
   let response;
+  let text = '';
+  let blob = null;
   try {
     response = await fetch(path, init);
+    if (options.expectDownload && response.ok) blob = await response.blob();
+    else text = await response.text();
   } catch {
     return {
       ok: false,
@@ -374,10 +380,9 @@ export async function pilotRequest(path, options = {}) {
   const etagRaw = response.headers.get('ETag') || '';
   const etag = etagRaw.replace(/^"+|"+$/g, '');
 
-  if (options.expectDownload && response.ok) {
+  if (blob) {
     const contentType = response.headers.get('Content-Type') || 'application/octet-stream';
     const disposition = response.headers.get('Content-Disposition') || '';
-    const blob = await response.blob();
     return {
       ok: true,
       status: response.status,
@@ -388,7 +393,6 @@ export async function pilotRequest(path, options = {}) {
     };
   }
 
-  const text = await response.text();
   let data = null;
   if (text) {
     try {

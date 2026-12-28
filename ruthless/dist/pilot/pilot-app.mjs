@@ -46,6 +46,8 @@ const modalHost = document.getElementById('pilot-modal-host');
 const drafts = createDraftStore();
 let activeQueueRefresh = null;
 
+const SIGN_OUT_WAIT_MS = 10000;
+
 const app = {
   mode: 'boot', // boot | unavailable | not_offered | sign_in | must_change_password | app
   nightOps: false,
@@ -59,7 +61,8 @@ const app = {
   peopleEpoch: 0,
   sysActEpoch: 0,
   pendingSignOut: null,
-  notice: null, // { kind: 'ok'|'warn'|'error'|'info', title, message }
+  notice: null, // { kind: 'ok'|'warn'|'error'|'info', title, message, caseId, action }
+  laterNotices: [], // Results that arrived after the user moved on. Shown on the case queue.
   screen: 'cases', // cases | case | people | activity
   caseTab: 'brief', // brief | evidence | history | export
   // Queue state
@@ -132,11 +135,59 @@ function setNightOps(on) {
   else document.documentElement.removeAttribute('data-night');
 }
 
-function setNotice(kind, title, message, { caseId = null } = {}) {
-  app.notice = message || title ? { kind, title, message, caseId } : null;
+function setNotice(kind, title, message, { caseId = null, action = null } = {}) {
+  app.notice = message || title ? { kind, title, message, caseId, action } : null;
   if (message || title) {
     announce(`${title ? title + ': ' : ''}${message || ''}`, { urgent: kind === 'error' || kind === 'warn' });
   }
+}
+
+/** Update only the message at the top, so text being typed and keyboard focus stay as they are. */
+function refreshNotice() {
+  const old = document.getElementById('pilot-notice');
+  const next = renderNoticeBanner();
+  if (old) {
+    const hadFocus = old.contains(document.activeElement);
+    if (next) old.replaceWith(next);
+    else old.remove();
+    if (hadFocus) (next?.querySelector('button') || document.getElementById('pilot-main'))?.focus();
+    return;
+  }
+  if (!next) return;
+  const mainEl = document.getElementById('pilot-main');
+  const brand = mainEl?.querySelector('.pilot-auth-brand');
+  if (brand) brand.after(next);
+  else mainEl?.prepend(next);
+}
+
+/** Report something that finished after the user moved on. It waits for the queue, never showing over another case. */
+function tellOnQueue(kind, title, message, { caseId = null } = {}) {
+  app.laterNotices.push({ kind, title, message, caseId });
+  if (app.mode !== 'app' || app.screen !== 'cases') return;
+  showLaterNotices();
+  refreshNotice();
+  if (typeof activeQueueRefresh === 'function') activeQueueRefresh();
+}
+
+function showLaterNotices() {
+  const keep = app.notice && (app.notice.kind === 'error' || app.notice.kind === 'warn') ? [app.notice] : [];
+  const waiting = [...keep, ...app.laterNotices];
+  app.laterNotices = [];
+  if (waiting.length === 1) {
+    const [only] = waiting;
+    setNotice(only.kind, only.title, only.message, { caseId: only.caseId });
+    return;
+  }
+  const kind = ['error', 'warn'].find(k => waiting.some(n => n.kind === k)) || 'ok';
+  setNotice(kind, 'While you were elsewhere', waiting.map(n => `${n.title}. ${n.message}`).join(' '));
+}
+
+/** A failed change to a case that is no longer open would otherwise go unnoticed. */
+function tellLateFailure(ctx, res, what) {
+  if (res.ok) return;
+  const title = app.cases.find(c => c.id === ctx.caseId)?.title || ctx.caseId;
+  const unsure = !res.status || res.status >= 500 || res.error?.error === 'invalid_response';
+  tellOnQueue('error', unsure ? `${what}: not confirmed` : `${what}: refused`, `${title}: ${res.error?.message || 'The server did not accept it.'}`, { caseId: ctx.caseId });
 }
 
 function captureRequestContext(caseId = null) {
@@ -231,6 +282,7 @@ function clearAllSessionData() {
   app.systemActivityNextBefore = null;
   app.systemActivityError = null;
   app.rayPort = null;
+  app.laterNotices = [];
   clearCaseMemory();
 }
 
@@ -238,7 +290,7 @@ function clearAllSessionData() {
  * Capture any unsaved brief/review text strictly in memory keyed by person.id + case.id + version
  * before clearing case content from the screen on a 401.
  */
-function stashUnsavedForSessionEnd() {
+function stashUnsavedText() {
   const personId = app.session?.person?.id;
   const caseId = app.openCase?.id;
   if (!personId || !caseId) return false;
@@ -275,7 +327,7 @@ function handleCommonErrors(res, ctx = null) {
     if (ctx && !isSameSessionAnyMode(ctx)) {
       return true;
     }
-    const saved = stashUnsavedForSessionEnd();
+    const saved = stashUnsavedText();
     advanceSession();
     closeActiveDialogs();
     app.session = null;
@@ -294,7 +346,7 @@ function handleCommonErrors(res, ctx = null) {
     if (ctx && !isSameSessionAnyMode(ctx)) {
       return true;
     }
-    stashUnsavedForSessionEnd();
+    stashUnsavedText();
     advanceSession();
     closeActiveDialogs();
     if (app.session) app.session.mustChangePassword = true;
@@ -494,12 +546,42 @@ async function handleSignOut() {
   app.session = null;
   clearAllSessionData();
   app.mode = 'sign_in';
-  setNotice('info', 'Signed out', 'Your session ended and all case content and unsaved text were cleared from this tab.');
+  setNotice('info', 'Signing out', 'Case content and unsaved text were cleared from this tab. Waiting for the server to end your session.');
   render({ focusId: 'pilot-username' });
-  const req = pilotRequest('/api/pilot/session', { method: 'DELETE', body: {} });
+  await endServerSession();
+}
+
+/** Only the server can end the session, so say "Signed out" only after it has confirmed. */
+function endServerSession() {
+  const epoch = app.sessionEpoch;
+  const req = (async () => {
+    const res = await pilotRequest('/api/pilot/session', { method: 'DELETE', body: {}, timeoutMs: SIGN_OUT_WAIT_MS });
+    if (app.pendingSignOut === req) app.pendingSignOut = null;
+    if (app.sessionEpoch !== epoch || app.mode !== 'sign_in') return;
+    if (res.ok || res.status === 401) {
+      setNotice('info', 'Signed out', 'Your session ended and all case content and unsaved text were cleared from this tab.');
+    } else {
+      setNotice(
+        'error',
+        'Sign-out not confirmed',
+        'Case content was cleared from this tab, but the server did not confirm that your session ended. Reloading this page may open your account again. Try again before you leave this computer.',
+        {
+          action: {
+            label: 'Try signing out again',
+            run: () => {
+              if (app.pendingSignOut) return;
+              setNotice('info', 'Signing out', 'Waiting for the server to end your session.');
+              refreshNotice();
+              void endServerSession();
+            },
+          },
+        }
+      );
+    }
+    refreshNotice();
+  })();
   app.pendingSignOut = req;
-  await req;
-  if (app.pendingSignOut === req) app.pendingSignOut = null;
+  return req;
 }
 
 /* ==========================================================================
@@ -642,7 +724,7 @@ function restoreOrFlagSavedDrafts(caseObj) {
       app.restoredFromSession = app.briefDirty;
       drafts.remove(personId, caseObj.id, 'brief');
       if (app.briefDirty) {
-        announce('Restored your unsaved brief text from before your session ended.');
+        announce('Restored your unsaved brief text.');
       }
     } else {
       app.outdatedDraft = savedBrief;
@@ -663,8 +745,12 @@ function restoreOrFlagSavedDrafts(caseObj) {
       drafts.remove(personId, caseObj.id, 'review');
     } else {
       drafts.remove(personId, caseObj.id, 'review');
-      if (!app.outdatedDraft) {
-        setNotice('warn', 'Outdated review note cleared', 'This case changed after your session ended. Review the latest submission before deciding.');
+      if (hasAction(caseObj, 'review')) {
+        // Keep the reviewer's words, but never a decision made on an older version.
+        app.reviewDraft = { decision: '', feedback: savedReview.payload.feedback || '', sourcesConsidered: false };
+        setNotice('warn', 'This case changed', 'Your review note was kept. Check the latest submission and decide again.', { caseId: caseObj.id });
+      } else {
+        setNotice('warn', 'Review note not used', 'This case changed and is no longer waiting for your review, so your unsent note was cleared.', { caseId: caseObj.id });
       }
     }
   }
@@ -909,6 +995,14 @@ async function applyMemberChange(c, res, successTitle, successMessage, ctx) {
   render({ focusId: hasEligible ? 'pilot-member-add-select' : 'pilot-back-queue' });
 }
 
+/** Text kept when the user left a case mid-save is no longer unsaved once that save succeeds. */
+function settleSavedBrief(ctx, sentVersion, sent, saved) {
+  const kept = drafts.get(ctx.personId, ctx.caseId, 'brief');
+  if (!kept || kept.version !== sentVersion) return;
+  if (briefsEqual(kept.payload, sent)) drafts.remove(ctx.personId, ctx.caseId, 'brief');
+  else drafts.save(ctx.personId, ctx.caseId, 'brief', saved.version, kept.payload);
+}
+
 async function saveBrief() {
   if (!app.openCase || !app.draftBrief) return;
   const ctx = captureRequestContext(app.openCase.id);
@@ -929,9 +1023,13 @@ async function saveBrief() {
   }
   if (!isSameSession(ctx)) return;
   if (res.ok && res.data?.case) {
+    settleSavedBrief(ctx, version, payload, res.data.case);
     syncCaseRowInQueue(res.data.case);
   }
-  if (!isSameCase(ctx)) return;
+  if (!isSameCase(ctx)) {
+    tellLateFailure(ctx, res, 'Saving the draft');
+    return;
+  }
   app.actionBusy = false;
   if (!res.ok) {
     if (handleCommonErrors(res, ctx)) return;
@@ -946,8 +1044,16 @@ async function saveBrief() {
     render();
     return;
   }
-  updateOpenCaseFromReply(res.data.case);
-  setNotice('ok', 'Draft saved', `Saved as revision ${app.openCase.revision}.`, { caseId: ctx.caseId });
+  // Typing can continue while a save is running. Keep that newer text and mark it unsaved.
+  const typedMore = !briefsEqual(app.draftBrief, payload);
+  updateOpenCaseFromReply(res.data.case, { keepBrief: typedMore });
+  app.briefDirty = !briefsEqual(app.draftBrief, app.openCase.brief);
+  setNotice(
+    'ok',
+    'Draft saved',
+    `Saved as revision ${app.openCase.revision}.${app.briefDirty ? ' What you typed while it was saving is not saved yet.' : ''}`,
+    { caseId: ctx.caseId }
+  );
   render();
 }
 
@@ -960,7 +1066,7 @@ async function submitCase() {
   }
   const ctx = captureRequestContext(app.openCase.id);
   const version = app.openCase.version;
-  app.actionBusy = true;
+  app.actionBusy = 'submit';
   app.actionError = null;
   app.briefFieldErrors = {};
   render();
@@ -977,7 +1083,10 @@ async function submitCase() {
   if (res.ok && res.data?.case) {
     syncCaseRowInQueue(res.data.case);
   }
-  if (!isSameCase(ctx)) return;
+  if (!isSameCase(ctx)) {
+    tellLateFailure(ctx, res, 'Sending for review');
+    return;
+  }
   app.actionBusy = false;
   if (!res.ok) {
     if (handleCommonErrors(res, ctx)) return;
@@ -1023,7 +1132,10 @@ async function withdrawCase() {
   if (res.ok && res.data?.case) {
     syncCaseRowInQueue(res.data.case);
   }
-  if (!isSameCase(ctx)) return;
+  if (!isSameCase(ctx)) {
+    tellLateFailure(ctx, res, 'Withdrawing the submission');
+    return;
+  }
   app.actionBusy = false;
   if (!res.ok) {
     if (handleCommonErrors(res, ctx)) return;
@@ -1086,9 +1198,13 @@ async function submitReview() {
   }
   if (!isSameSession(ctx)) return;
   if (res.ok && res.data?.case) {
+    drafts.remove(ctx.personId, ctx.caseId, 'review');
     syncCaseRowInQueue(res.data.case);
   }
-  if (!isSameCase(ctx)) return;
+  if (!isSameCase(ctx)) {
+    tellLateFailure(ctx, res, 'Your review decision');
+    return;
+  }
   app.actionBusy = false;
   if (!res.ok) {
     if (handleCommonErrors(res, ctx)) return;
@@ -1141,7 +1257,10 @@ async function reopenCase() {
   if (res.ok && res.data?.case) {
     syncCaseRowInQueue(res.data.case);
   }
-  if (!isSameCase(ctx)) return;
+  if (!isSameCase(ctx)) {
+    tellLateFailure(ctx, res, 'Reopening the case');
+    return;
+  }
   app.actionBusy = false;
   if (!res.ok) {
     if (handleCommonErrors(res, ctx)) return;
@@ -1187,11 +1306,11 @@ async function reloadAfterConflict({ keepUnsavedBrief = false } = {}) {
   if (keepUnsavedBrief && savedBrief) {
     app.draftBrief = normalizeBrief(savedBrief);
     app.briefDirty = !briefsEqual(app.draftBrief, latest.brief);
-    setNotice('info', 'Reloaded latest version', `Your unsaved brief text is kept on version ${latest.version} (revision ${latest.revision}). Review before saving.`);
+    setNotice('info', 'Reloaded latest version', `Your unsaved brief text is kept on version ${latest.version} (revision ${latest.revision}). Review before saving.`, { caseId: ctx.caseId });
   } else {
     app.draftBrief = latest.brief ? normalizeBrief(latest.brief) : null;
     app.briefDirty = false;
-    setNotice('info', 'Reloaded latest case', `Now viewing version ${latest.version} (revision ${latest.revision}, ${stateLabel(latest.state)}).`);
+    setNotice('info', 'Reloaded latest case', `Now viewing version ${latest.version} (revision ${latest.revision}, ${stateLabel(latest.state)}).`, { caseId: ctx.caseId });
   }
   if (prevConflict?.source === 'review') {
     // Contract rule: reviewer must confirm sources and decide again after reloading.
@@ -1259,6 +1378,15 @@ async function downloadExport({ working = false } = {}) {
 /* ==========================================================================
    Dialogs: Create Case, Ray Import, File Import, Correct Origin, Admin
    ========================================================================== */
+function showEvidenceError(dlg, errEl, message, caseId) {
+  if (dlg.open) {
+    errEl.textContent = message;
+    return;
+  }
+  setNotice('error', 'Evidence not changed', message, { caseId });
+  refreshNotice();
+}
+
 function openCreateCaseDialog(opener) {
   const titleInput = h('input', { id: 'pilot-new-title', type: 'text', required: true, maxlength: 180, placeholder: 'Brief descriptive case title' });
   const qInput = h('textarea', { id: 'pilot-new-question', required: true, maxlength: 600, rows: 3, placeholder: 'What specific research question should this case answer?' });
@@ -1292,22 +1420,25 @@ function openCreateCaseDialog(opener) {
         return;
       }
       if (!isSameSession(ctx)) return;
-      if (!res.ok) {
-        if (handleCommonErrors(res, ctx)) return;
-        errEl.textContent = res.error?.message || 'Could not create case.';
+      if (!res.ok || !res.data?.case?.id) {
+        if (dlg.open && handleCommonErrors(res, ctx)) return;
+        const message = res.ok ? 'The server did not return the created case.' : res.error?.message || 'Could not create case.';
+        if (dlg.open) errEl.textContent = message;
+        else tellOnQueue('error', 'Case not created', `${titleInput.value.trim()}: ${message}`);
         return;
       }
-      if (!res.data?.case?.id) {
-        errEl.textContent = 'The server did not return the created case.';
+      app.cases = [res.data.case, ...app.cases.filter(x => x.id !== res.data.case.id)];
+      if (!dlg.open) {
+        // The dialog was closed while the server was working. Leave whatever is open now alone.
+        tellOnQueue('ok', 'Case created', `${res.data.case.title} is in the case queue.`, { caseId: res.data.case.id });
         return;
       }
       dlg.close();
       clearCaseMemory();
-      app.cases = [res.data.case, ...app.cases.filter(x => x.id !== res.data.case.id)];
       app.screen = 'case';
       app.caseTab = 'brief';
       updateOpenCaseFromReply(res.data.case);
-      setNotice('ok', 'Case created', `Created ${res.data.case.title} (revision 1).`);
+      setNotice('ok', 'Case created', `Created ${res.data.case.title} (revision 1).`, { caseId: res.data.case.id });
       render();
     },
   },
@@ -1381,21 +1512,24 @@ async function openRayImportDialog(opener) {
       if (res.ok && res.data?.case) {
         syncCaseRowInQueue(res.data.case);
       }
-      if (!isSameCase(dialogCtx)) return;
+      if (!isSameCase(dialogCtx)) {
+        tellLateFailure(dialogCtx, res, 'Adding evidence');
+        return;
+      }
       updateAddState();
       if (!res.ok) {
         if (handleCommonErrors(res, dialogCtx)) return;
         if (res.status === 409 && (res.error?.error === 'evidence_id_reused' || res.error?.error === 'wrong_case_kind')) {
           offendingIds = new Set(Array.isArray(res.error.externalRecordIds) ? res.error.externalRecordIds : []);
           app.offendingRecordIds = offendingIds;
-          errEl.textContent = res.error.message || 'One or more selected records could not be added.';
+          showEvidenceError(dlg, errEl, res.error.message || 'One or more selected records could not be added.', dialogCtx.caseId);
           drawFeedList();
         } else if (res.status === 409) {
           dlg.close();
           captureConflict(res, 'evidence');
           render();
         } else {
-          errEl.textContent = res.error?.message || 'Could not add records from Ray.';
+          showEvidenceError(dlg, errEl, res.error?.message || 'Could not add records from Ray.', dialogCtx.caseId);
         }
         return;
       }
@@ -1607,20 +1741,23 @@ function openFileImportDialog(opener) {
       if (res.ok && res.data?.case) {
         syncCaseRowInQueue(res.data.case);
       }
-      if (!isSameCase(dialogCtx)) return;
+      if (!isSameCase(dialogCtx)) {
+        tellLateFailure(dialogCtx, res, 'Adding evidence');
+        return;
+      }
       updateBtn();
       if (!res.ok) {
         if (handleCommonErrors(res, dialogCtx)) return;
         if (res.status === 409 && (res.error?.error === 'evidence_id_reused' || res.error?.error === 'wrong_case_kind')) {
           offendingIds = new Set(Array.isArray(res.error.externalRecordIds) ? res.error.externalRecordIds : []);
-          errEl.textContent = res.error.message || 'This batch could not be added.';
+          showEvidenceError(dlg, errEl, res.error.message || 'This batch could not be added.', dialogCtx.caseId);
           renderPreview();
         } else if (res.status === 409) {
           dlg.close();
           captureConflict(res, 'evidence');
           render();
         } else {
-          errEl.textContent = res.error?.message || 'Could not import file.';
+          showEvidenceError(dlg, errEl, res.error?.message || 'Could not import file.', dialogCtx.caseId);
         }
         return;
       }
@@ -1691,7 +1828,10 @@ function openCorrectOriginDialog(ev, opener) {
       if (res.ok && res.data?.case) {
         syncCaseRowInQueue(res.data.case);
       }
-      if (!isSameCase(dialogCtx)) return;
+      if (!isSameCase(dialogCtx)) {
+        tellLateFailure(dialogCtx, res, 'Correcting the origin');
+        return;
+      }
       submitBtn.disabled = false;
       if (!res.ok) {
         if (handleCommonErrors(res, dialogCtx)) return;
@@ -1701,7 +1841,7 @@ function openCorrectOriginDialog(ev, opener) {
           render();
           return;
         }
-        errEl.textContent = res.error?.message || 'Could not record correction.';
+        showEvidenceError(dlg, errEl, res.error?.message || 'Could not record correction.', dialogCtx.caseId);
         return;
       }
       updateOpenCaseFromReply(res.data.case, { keepBrief: app.briefDirty });
@@ -1749,6 +1889,58 @@ function openPasswordModal(opener) {
   });
 }
 
+function openEditPersonDialog(person, opener) {
+  const nInput = h('input', { id: 'pilot-e-name', type: 'text', required: true, value: person.name });
+  const rSelect = h('select', { id: 'pilot-e-role' },
+    ['analyst', 'reviewer', 'admin'].map(r => h('option', { value: r, selected: r === person.role }, roleLabel(r)))
+  );
+  const errEl = h('p', { className: 'pilot-field-error', role: 'alert' });
+  const btn = h('button', { type: 'submit', className: 'primary' }, 'Save account');
+  const dlg = showDialog({
+    title: `Edit account ${person.username}`,
+    opener,
+    body: h('form', {
+      className: 'pilot-form',
+      noValidate: true,
+      onSubmit: async e => {
+        e.preventDefault();
+        errEl.textContent = '';
+        const name = nInput.value.trim();
+        if (!name) { errEl.textContent = 'Enter a display name.'; return; }
+        const body = {};
+        if (name !== person.name) body.name = name;
+        if (rSelect.value !== person.role) body.role = rSelect.value;
+        if (!Object.keys(body).length) { dlg.close(); return; }
+        const ctx = captureRequestContext();
+        btn.disabled = true;
+        const res = await pilotRequest(`/api/pilot/people/${encodeURIComponent(person.id)}`, { method: 'PATCH', body });
+        btn.disabled = false;
+        if (isAuthInterruption(res)) { handleCommonErrors(res, ctx); return; }
+        if (!isSameSession(ctx)) return;
+        if (!res.ok) {
+          if (dlg.open && handleCommonErrors(res, ctx)) return;
+          errEl.textContent = res.error?.message || 'Could not change the account.';
+          if (!dlg.open) {
+            app.peopleError = `Account ${person.username} was not changed. ${errEl.textContent}`;
+            if (app.screen === 'people') render();
+          }
+          return;
+        }
+        if (dlg.open) dlg.close();
+        if (res.data?.person?.id === app.session.person.id) app.session.person = { ...app.session.person, ...res.data.person };
+        await loadPeople();
+        announce(`Account ${person.username} updated.`);
+      },
+    },
+      h('div', { className: 'pilot-field' }, h('label', { for: 'pilot-e-name' }, 'Display name'), nInput),
+      h('div', { className: 'pilot-field' }, h('label', { for: 'pilot-e-role' }, 'Role'), rSelect),
+      h('p', { className: 'pilot-field-help' }, 'Changing the role signs this person out. Making someone an admin also removes their access to every case.'),
+      errEl,
+      h('div', { className: 'pilot-row' }, btn, h('button', { type: 'button', onClick: () => dlg.close() }, 'Cancel'))
+    ),
+  });
+}
+
 function openCreatePersonDialog(opener) {
   const uInput = h('input', { id: 'pilot-p-user', type: 'text', required: true, autocomplete: 'off' });
   const nInput = h('input', { id: 'pilot-p-name', type: 'text', required: true });
@@ -1786,6 +1978,10 @@ function openCreatePersonDialog(opener) {
         if (!res.ok) {
           if (handleCommonErrors(res, ctx)) return;
           errEl.textContent = res.error?.message || 'Could not create account.';
+          if (!dlg.open) {
+            app.peopleError = `Account ${uInput.value.trim()} was not created. ${errEl.textContent}`;
+            if (app.screen === 'people') render();
+          }
           return;
         }
         app.tempPasswordOnce = {
@@ -1813,6 +2009,9 @@ function openCreatePersonDialog(opener) {
 function render({ focusId = null } = {}) {
   const prevActive = document.activeElement;
   const activeId = focusId || (prevActive && prevActive.id ? prevActive.id : null);
+  const caret = activeId && prevActive?.id === activeId && typeof prevActive.selectionStart === 'number'
+    ? { value: prevActive.value, start: prevActive.selectionStart, end: prevActive.selectionEnd }
+    : null;
   if (app.mode !== 'app' || app.screen !== 'cases') {
     activeQueueRefresh = null;
   }
@@ -1872,6 +2071,7 @@ function render({ focusId = null } = {}) {
     return;
   }
 
+  if (app.screen === 'cases' && app.laterNotices.length) showLaterNotices();
   root.appendChild(renderTopBar());
   const main = h('main', { id: 'pilot-main', className: 'pilot-main', tabIndex: -1 });
   if (app.notice) main.appendChild(renderNoticeBanner());
@@ -1894,13 +2094,15 @@ function render({ focusId = null } = {}) {
       h('span', null, 'Times shown in India Standard Time (IST) · No browser storage used')
     )
   );
-  restoreFocus(activeId);
+  restoreFocus(activeId, caret);
 }
 
-function restoreFocus(id) {
+function restoreFocus(id, caret = null) {
   if (!id) return;
   const el = document.getElementById(id);
-  if (el && typeof el.focus === 'function') el.focus();
+  if (!el || typeof el.focus !== 'function') return;
+  el.focus();
+  if (caret && el.value === caret.value && typeof el.setSelectionRange === 'function') el.setSelectionRange(caret.start, caret.end);
 }
 
 function renderNoticeBanner() {
@@ -1912,7 +2114,9 @@ function renderNoticeBanner() {
       : app.notice.kind === 'ok'
         ? 'is-ok'
         : '';
+  const { action } = app.notice;
   return h('div', {
+    id: 'pilot-notice',
     className: `pilot-banner ${cls}`,
     role: app.notice.kind === 'error' || app.notice.kind === 'warn' ? 'alert' : 'status',
   },
@@ -1921,11 +2125,13 @@ function renderNoticeBanner() {
       app.notice.message
     ),
     h('div', { className: 'pilot-banner-actions' },
-      h('button', {
-        type: 'button',
-        'aria-label': 'Dismiss message',
-        onClick: () => { app.notice = null; render(); },
-      }, 'Dismiss')
+      action
+        ? h('button', { type: 'button', className: 'pilot-btn-warn', onClick: action.run }, action.label)
+        : h('button', {
+            type: 'button',
+            'aria-label': 'Dismiss message',
+            onClick: () => { app.notice = null; refreshNotice(); },
+          }, 'Dismiss')
     )
   );
 }
@@ -2258,9 +2464,7 @@ function renderCaseScreen() {
       type: 'button',
       id: 'pilot-back-queue',
       onClick: () => {
-        if (app.briefDirty && !app.conflict) {
-          stashUnsavedForSessionEnd();
-        }
+        stashUnsavedText();
         clearCaseMemory();
         app.screen = 'cases';
         void loadCases();
@@ -2269,7 +2473,10 @@ function renderCaseScreen() {
     app.openCase
       ? h('button', {
           type: 'button',
-          onClick: () => void openCaseById(app.openCase.id, { keepTab: true }),
+          onClick: () => {
+            stashUnsavedText();
+            void openCaseById(app.openCase.id, { keepTab: true });
+          },
         }, 'Refresh case')
       : null
   );
@@ -2307,7 +2514,7 @@ function renderCaseScreen() {
       h('div', { className: 'pilot-banner is-ok', role: 'status' },
         h('div', { className: 'pilot-banner-body' },
           h('strong', null, 'Unsaved draft restored'),
-          'Recovered your unsaved text from before your session ended. Review it and click Save draft to store it on the server.'
+          'Recovered your unsaved text. Review it and click Save draft to store it on the server.'
         ),
         h('button', {
           type: 'button',
@@ -2393,7 +2600,7 @@ function renderCaseHeader(c) {
       c.training ? h('span', { className: 'pilot-badge is-training' }, 'Training case · made-up records only') : null,
       c.approvedRevision ? h('span', { className: 'pilot-badge is-approved' }, `Approved revision ${c.approvedRevision}`) : null,
       c.reviewBlocked === 'own_work' ? h('span', { className: 'pilot-badge is-changes' }, 'Own work · cannot review') : null,
-      app.briefDirty ? h('span', { className: 'pilot-badge is-changes' }, 'Unsaved changes') : null
+      h('span', { id: 'pilot-unsaved-badge', className: 'pilot-badge is-changes', hidden: !app.briefDirty }, 'Unsaved changes')
     ),
     h('h1', null, c.title),
     h('div', { className: 'pilot-kv-strip' },
@@ -2495,10 +2702,13 @@ function renderBriefAndReviewTab(c) {
       h('span', { className: 'pilot-mono' }, canEdit ? 'Editable draft' : 'Read-only')
     )
   );
-  const leftBody = h('div', { className: 'pilot-pane-body' });
+  // A revision being sent for review cannot take more edits, so the editor pauses until the reply.
+  const leftBody = h('div', { className: 'pilot-pane-body', inert: app.actionBusy === 'submit' });
 
   const markDirty = () => {
     app.briefDirty = !briefsEqual(brief, c.brief);
+    const badge = document.getElementById('pilot-unsaved-badge');
+    if (badge) badge.hidden = !app.briefDirty;
   };
 
   if (canEdit) {
@@ -3278,7 +3488,7 @@ function renderAdminCaseAccess(c) {
                       if (isAuthInterruption(res)) { handleCommonErrors(res, ctx); return; }
                       if (!isSameSession(ctx)) return;
                       if (!res.ok) {
-                        if (!isSameCase(ctx)) return;
+                        if (!isSameCase(ctx)) { tellLateFailure(ctx, res, 'Removing access'); return; }
                         if (handleCommonErrors(res, ctx)) return;
                         errEl.textContent = res.error?.message || 'Could not remove access.';
                         return;
@@ -3306,7 +3516,7 @@ function renderAdminCaseAccess(c) {
                 if (isAuthInterruption(res)) { handleCommonErrors(res, ctx); return; }
                 if (!isSameSession(ctx)) return;
                 if (!res.ok) {
-                  if (!isSameCase(ctx)) return;
+                  if (!isSameCase(ctx)) { tellLateFailure(ctx, res, 'Granting access'); return; }
                   if (handleCommonErrors(res, ctx)) return;
                   errEl.textContent = res.error?.message || 'Could not grant access.';
                   return;
@@ -3380,6 +3590,7 @@ function renderPeopleScreen() {
                 h('td', { className: 'pilot-mono' }, p.lastSignInAt ? formatIst(p.lastSignInAt) : 'Never'),
                 h('td', null,
                   h('div', { className: 'pilot-row' },
+                    h('button', { type: 'button', onClick: e => openEditPersonDialog(p, e.currentTarget) }, 'Edit'),
                     h('button', {
                       type: 'button',
                       onClick: async () => {
