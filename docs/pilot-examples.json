@@ -1,6 +1,11 @@
 {
   "contract": "pilot-1",
-  "notice": "Made-up training data for building and testing the interface. Not evidence. Never load it into the product.",
+  "draft": 2,
+  "notice": "Made-up data for building and testing the interface. Not evidence. Never load it into the product.",
+  "everyReply": {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff"
+  },
   "examples": {
     "session.signed-out": {
       "request": {
@@ -90,6 +95,7 @@
         "path": "/api/pilot/session",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -98,6 +104,9 @@
         }
       },
       "status": 200,
+      "responseHeaders": {
+        "Set-Cookie": "ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": true,
@@ -118,6 +127,7 @@
         "path": "/api/pilot/session",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -126,6 +136,9 @@
         }
       },
       "status": 200,
+      "responseHeaders": {
+        "Set-Cookie": "ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": true,
@@ -146,6 +159,7 @@
         "path": "/api/pilot/session",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -165,6 +179,7 @@
         "path": "/api/pilot/session",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -173,6 +188,9 @@
         }
       },
       "status": 429,
+      "responseHeaders": {
+        "Retry-After": "900"
+      },
       "response": {
         "error": "too_many_attempts",
         "message": "Too many attempts. Try again later.",
@@ -180,11 +198,13 @@
       }
     },
     "session.change-password": {
+      "note": "The session gets a new ID, and every other session of this person ends.",
       "request": {
         "method": "POST",
         "path": "/api/pilot/password",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -193,6 +213,9 @@
         }
       },
       "status": 200,
+      "responseHeaders": {
+        "Set-Cookie": "ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": true,
@@ -213,11 +236,15 @@
         "path": "/api/pilot/session",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {}
       },
       "status": 200,
+      "responseHeaders": {
+        "Set-Cookie": "ruthless_pilot_4291=; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": false
@@ -242,10 +269,38 @@
       "response": {
         "cases": [
           {
+            "id": "case-2b8d60e9f1a7",
+            "title": "Fixture only: Example Junction",
+            "training": false,
+            "state": "approved",
+            "version": "8-9c41d7e2",
+            "revision": 5,
+            "approvedRevision": 5,
+            "updatedAt": "2026-12-28T11:20:00.000Z",
+            "updatedBy": {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)"
+            },
+            "lastChange": "review.approved",
+            "members": [
+              {
+                "id": "person-asha",
+                "name": "Asha (training analyst)",
+                "role": "analyst"
+              },
+              {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)",
+                "role": "reviewer"
+              }
+            ]
+          },
+          {
             "id": "case-7f3a91c2d4e5",
             "title": "Fictional pipeline incident",
             "training": true,
             "state": "in_review",
+            "version": "6-9c41d7e2",
             "revision": 4,
             "approvedRevision": null,
             "updatedAt": "2026-12-28T10:15:00.000Z",
@@ -253,6 +308,7 @@
               "id": "person-asha",
               "name": "Asha (training analyst)"
             },
+            "lastChange": "case.submitted",
             "members": [
               {
                 "id": "person-asha",
@@ -275,6 +331,7 @@
         "path": "/api/pilot/cases",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -285,7 +342,7 @@
       },
       "status": 201,
       "responseHeaders": {
-        "ETag": "\"1\""
+        "ETag": "\"1-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -293,8 +350,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "1-9c41d7e2",
           "revision": 1,
-          "submittedRevision": null,
+          "contentSha256": "87c73f5543e46e601f240bfc656c359426d19f0076f90fe5940d3fb0b0b4cb64",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -306,6 +365,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "case.created",
           "members": [
             {
               "id": "person-asha",
@@ -341,7 +401,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"5-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -349,8 +409,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "5-9c41d7e2",
           "revision": 4,
-          "submittedRevision": null,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -362,6 +424,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "brief.saved",
           "members": [
             {
               "id": "person-asha",
@@ -564,7 +627,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"6-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -572,8 +635,18 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "in_review",
+          "version": "6-9c41d7e2",
           "revision": 4,
-          "submittedRevision": 4,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": {
+            "id": "sub-51d0c7",
+            "revision": 4,
+            "at": "2026-12-28T10:15:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            }
+          },
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -585,6 +658,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "case.submitted",
           "members": [
             {
               "id": "person-asha",
@@ -784,7 +858,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"6-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -792,8 +866,18 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "in_review",
+          "version": "6-9c41d7e2",
           "revision": 4,
-          "submittedRevision": 4,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": {
+            "id": "sub-51d0c7",
+            "revision": 4,
+            "at": "2026-12-28T10:15:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            }
+          },
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -805,6 +889,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "case.submitted",
           "members": [
             {
               "id": "person-asha",
@@ -1004,7 +1089,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"7-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -1012,8 +1097,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "changes_requested",
+          "version": "7-9c41d7e2",
           "revision": 4,
-          "submittedRevision": null,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -1025,6 +1112,7 @@
             "id": "person-ravi",
             "name": "Ravi (training reviewer)"
           },
+          "lastChange": "review.changes_requested",
           "members": [
             {
               "id": "person-asha",
@@ -1211,6 +1299,7 @@
           "reviews": [
             {
               "id": "review-1",
+              "submissionId": "sub-51d0c7",
               "revision": 4,
               "decision": "request_changes",
               "feedback": "Say whether the repost counts as separate support.",
@@ -1239,7 +1328,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"5\""
+        "ETag": "\"10-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -1247,8 +1336,18 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "approved",
+          "version": "10-9c41d7e2",
           "revision": 5,
-          "submittedRevision": 5,
+          "contentSha256": "f7390aa1545fa14ead7818a4cdff69b8cfd0ee789ffbc943400053266aa5dfd1",
+          "submission": {
+            "id": "sub-e3a48b",
+            "revision": 5,
+            "at": "2026-12-28T10:29:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            }
+          },
           "approvedRevision": 5,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -1260,6 +1359,7 @@
             "id": "person-ravi",
             "name": "Ravi (training reviewer)"
           },
+          "lastChange": "review.approved",
           "members": [
             {
               "id": "person-asha",
@@ -1455,6 +1555,7 @@
           "reviews": [
             {
               "id": "review-1",
+              "submissionId": "sub-51d0c7",
               "revision": 4,
               "decision": "request_changes",
               "feedback": "Say whether the repost counts as separate support.",
@@ -1466,6 +1567,7 @@
             },
             {
               "id": "review-2",
+              "submissionId": "sub-e3a48b",
               "revision": 5,
               "decision": "approve",
               "feedback": "",
@@ -1492,7 +1594,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"6-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -1500,6 +1602,7 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "in_review",
+          "version": "6-9c41d7e2",
           "revision": 4,
           "approvedRevision": null,
           "updatedAt": "2026-12-28T10:15:00.000Z",
@@ -1507,6 +1610,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "case.submitted",
           "members": [
             {
               "id": "person-asha",
@@ -1525,14 +1629,638 @@
         }
       }
     },
+    "evidence.from-ray": {
+      "note": "Every chosen report was added. The text is made up. synthetic is false only because Ray always sends it that way.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"2-9c41d7e2\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+            "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4"
+          ]
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"3-9c41d7e2\""
+      },
+      "response": {
+        "intake": {
+          "added": [
+            {
+              "externalRecordId": "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+              "evidenceId": "ev-1"
+            },
+            {
+              "externalRecordId": "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4",
+              "evidenceId": "ev-2"
+            }
+          ],
+          "alreadyHeld": [],
+          "missing": []
+        },
+        "case": {
+          "id": "case-2b8d60e9f1a7",
+          "title": "Fixture only: Example Junction",
+          "training": false,
+          "state": "draft",
+          "version": "3-9c41d7e2",
+          "revision": 2,
+          "contentSha256": "1cea49af67e0bb2d926a27d1f18b816bc658f7fcf5db36aef44128ab41633b67",
+          "submission": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T11:00:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T11:02:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "lastChange": "evidence.added",
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fixture only: Example Junction",
+            "question": "What do the made-up reports support about the pause?",
+            "findings": [],
+            "judgment": "",
+            "confidence": "Insufficient",
+            "uncertainty": ""
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "externalRecordId": "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+                "assessmentId": "public-safety-research",
+                "title": "Fixture: fictional desk pauses services at Example Junction",
+                "publisher": "Fictional Rail Desk (fixture)",
+                "originGroup": "fixture-rail-desk",
+                "originBasis": "Issuing authority",
+                "originNote": "Fictional Rail Desk (fixture) issued this statement.",
+                "url": "https://example.org/fixture/rail-notice?ref=42",
+                "reportedAt": "2026-12-27",
+                "recordedAt": "2026-12-28",
+                "language": "Unconfirmed",
+                "locator": "Ray · normalized publisher feed headline",
+                "accessNote": "Public feed. Check publisher terms before redistribution. Published · 2026-12-27T04:31:07.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+                "excerpt": "Fixture: fictional desk pauses services at Example Junction",
+                "synthetic": false,
+                "supersedesExternalRecordId": "",
+                "revisionNote": ""
+              },
+              "intake": {
+                "method": "ray_feed",
+                "sourceSystem": "omnis-ray-v1",
+                "label": "Ray · Global Updates",
+                "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:02:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fixture-rail-desk",
+                "basis": "Issuing authority",
+                "note": "Fictional Rail Desk (fixture) issued this statement."
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "externalRecordId": "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4",
+                "assessmentId": "public-safety-research",
+                "title": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+                "publisher": "Example Daily (fixture)",
+                "originGroup": "fixture-daily",
+                "originBasis": "Not established",
+                "originNote": "Publisher byline: Example Daily staff. Check the original for agency credits.",
+                "url": "https://example.org/fixture/daily/resume",
+                "reportedAt": "2026-12-27",
+                "recordedAt": "2026-12-28",
+                "language": "Unconfirmed",
+                "locator": "Ray · normalized publisher feed headline",
+                "accessNote": "Public feed. Check publisher terms before redistribution. 2026-12-27 · Date only · Feed stamp 2026-12-27T00:00:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+                "excerpt": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+                "synthetic": false,
+                "supersedesExternalRecordId": "",
+                "revisionNote": ""
+              },
+              "intake": {
+                "method": "ray_feed",
+                "sourceSystem": "omnis-ray-v1",
+                "label": "Ray · Global Updates",
+                "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:02:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fixture-daily",
+                "basis": "Not established",
+                "note": "Publisher byline: Example Daily staff. Check the original for agency credits."
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "evidence.from-ray-repeated": {
+      "note": "The same reports sent again. Nothing is added, the version and revision stay the same, and the first retrieval time is kept.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"3-9c41d7e2\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+            "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4"
+          ]
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"3-9c41d7e2\""
+      },
+      "response": {
+        "intake": {
+          "added": [],
+          "alreadyHeld": [
+            {
+              "externalRecordId": "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+              "evidenceId": "ev-1"
+            },
+            {
+              "externalRecordId": "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4",
+              "evidenceId": "ev-2"
+            }
+          ],
+          "missing": []
+        },
+        "case": {
+          "id": "case-2b8d60e9f1a7",
+          "title": "Fixture only: Example Junction",
+          "training": false,
+          "state": "draft",
+          "version": "3-9c41d7e2",
+          "revision": 2,
+          "contentSha256": "1cea49af67e0bb2d926a27d1f18b816bc658f7fcf5db36aef44128ab41633b67",
+          "submission": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T11:00:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T11:02:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "lastChange": "evidence.added",
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fixture only: Example Junction",
+            "question": "What do the made-up reports support about the pause?",
+            "findings": [],
+            "judgment": "",
+            "confidence": "Insufficient",
+            "uncertainty": ""
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "externalRecordId": "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+                "assessmentId": "public-safety-research",
+                "title": "Fixture: fictional desk pauses services at Example Junction",
+                "publisher": "Fictional Rail Desk (fixture)",
+                "originGroup": "fixture-rail-desk",
+                "originBasis": "Issuing authority",
+                "originNote": "Fictional Rail Desk (fixture) issued this statement.",
+                "url": "https://example.org/fixture/rail-notice?ref=42",
+                "reportedAt": "2026-12-27",
+                "recordedAt": "2026-12-28",
+                "language": "Unconfirmed",
+                "locator": "Ray · normalized publisher feed headline",
+                "accessNote": "Public feed. Check publisher terms before redistribution. Published · 2026-12-27T04:31:07.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+                "excerpt": "Fixture: fictional desk pauses services at Example Junction",
+                "synthetic": false,
+                "supersedesExternalRecordId": "",
+                "revisionNote": ""
+              },
+              "intake": {
+                "method": "ray_feed",
+                "sourceSystem": "omnis-ray-v1",
+                "label": "Ray · Global Updates",
+                "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:02:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fixture-rail-desk",
+                "basis": "Issuing authority",
+                "note": "Fictional Rail Desk (fixture) issued this statement."
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "externalRecordId": "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4",
+                "assessmentId": "public-safety-research",
+                "title": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+                "publisher": "Example Daily (fixture)",
+                "originGroup": "fixture-daily",
+                "originBasis": "Not established",
+                "originNote": "Publisher byline: Example Daily staff. Check the original for agency credits.",
+                "url": "https://example.org/fixture/daily/resume",
+                "reportedAt": "2026-12-27",
+                "recordedAt": "2026-12-28",
+                "language": "Unconfirmed",
+                "locator": "Ray · normalized publisher feed headline",
+                "accessNote": "Public feed. Check publisher terms before redistribution. 2026-12-27 · Date only · Feed stamp 2026-12-27T00:00:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+                "excerpt": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+                "synthetic": false,
+                "supersedesExternalRecordId": "",
+                "revisionNote": ""
+              },
+              "intake": {
+                "method": "ray_feed",
+                "sourceSystem": "omnis-ray-v1",
+                "label": "Ray · Global Updates",
+                "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:02:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fixture-daily",
+                "basis": "Not established",
+                "note": "Publisher byline: Example Daily staff. Check the original for agency credits."
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "evidence.from-ray-partial": {
+      "note": "One added, one already held, one no longer listed by Ray. Show all three groups.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"3-9c41d7e2\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-1df0ad5c29a09475366cc4cb5a9a49af34fcfda5",
+            "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+            "ray-bc7544c2b55a439b5fe36017b5cdbf41abe9e84f"
+          ]
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4-9c41d7e2\""
+      },
+      "response": {
+        "intake": {
+          "added": [
+            {
+              "externalRecordId": "ray-1df0ad5c29a09475366cc4cb5a9a49af34fcfda5",
+              "evidenceId": "ev-3"
+            }
+          ],
+          "alreadyHeld": [
+            {
+              "externalRecordId": "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+              "evidenceId": "ev-1"
+            }
+          ],
+          "missing": [
+            "ray-bc7544c2b55a439b5fe36017b5cdbf41abe9e84f"
+          ]
+        },
+        "case": {
+          "id": "case-2b8d60e9f1a7",
+          "title": "Fixture only: Example Junction",
+          "training": false,
+          "state": "draft",
+          "version": "4-9c41d7e2",
+          "revision": 3,
+          "contentSha256": "ec7716152bbf6ca0270e76896d45811c23cabb16d08e61a850ae5dec88c1bdec",
+          "submission": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T11:00:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T11:05:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "lastChange": "evidence.added",
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fixture only: Example Junction",
+            "question": "What do the made-up reports support about the pause?",
+            "findings": [],
+            "judgment": "",
+            "confidence": "Insufficient",
+            "uncertainty": ""
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "externalRecordId": "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+                "assessmentId": "public-safety-research",
+                "title": "Fixture: fictional desk pauses services at Example Junction",
+                "publisher": "Fictional Rail Desk (fixture)",
+                "originGroup": "fixture-rail-desk",
+                "originBasis": "Issuing authority",
+                "originNote": "Fictional Rail Desk (fixture) issued this statement.",
+                "url": "https://example.org/fixture/rail-notice?ref=42",
+                "reportedAt": "2026-12-27",
+                "recordedAt": "2026-12-28",
+                "language": "Unconfirmed",
+                "locator": "Ray · normalized publisher feed headline",
+                "accessNote": "Public feed. Check publisher terms before redistribution. Published · 2026-12-27T04:31:07.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+                "excerpt": "Fixture: fictional desk pauses services at Example Junction",
+                "synthetic": false,
+                "supersedesExternalRecordId": "",
+                "revisionNote": ""
+              },
+              "intake": {
+                "method": "ray_feed",
+                "sourceSystem": "omnis-ray-v1",
+                "label": "Ray · Global Updates",
+                "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:02:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fixture-rail-desk",
+                "basis": "Issuing authority",
+                "note": "Fictional Rail Desk (fixture) issued this statement."
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "externalRecordId": "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4",
+                "assessmentId": "public-safety-research",
+                "title": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+                "publisher": "Example Daily (fixture)",
+                "originGroup": "fixture-daily",
+                "originBasis": "Not established",
+                "originNote": "Publisher byline: Example Daily staff. Check the original for agency credits.",
+                "url": "https://example.org/fixture/daily/resume",
+                "reportedAt": "2026-12-27",
+                "recordedAt": "2026-12-28",
+                "language": "Unconfirmed",
+                "locator": "Ray · normalized publisher feed headline",
+                "accessNote": "Public feed. Check publisher terms before redistribution. 2026-12-27 · Date only · Feed stamp 2026-12-27T00:00:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+                "excerpt": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+                "synthetic": false,
+                "supersedesExternalRecordId": "",
+                "revisionNote": ""
+              },
+              "intake": {
+                "method": "ray_feed",
+                "sourceSystem": "omnis-ray-v1",
+                "label": "Ray · Global Updates",
+                "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:02:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fixture-daily",
+                "basis": "Not established",
+                "note": "Publisher byline: Example Daily staff. Check the original for agency credits."
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "externalRecordId": "ray-1df0ad5c29a09475366cc4cb5a9a49af34fcfda5",
+                "assessmentId": "public-safety-research",
+                "title": "Fixture: Example Evening repeats the Example Junction notice",
+                "publisher": "Example Evening (fixture)",
+                "originGroup": "fixture-evening",
+                "originBasis": "Not established",
+                "originNote": "The feed names no author or agency.",
+                "url": "https://example.org/fixture/evening/repeat",
+                "reportedAt": "2026-12-27",
+                "recordedAt": "2026-12-28",
+                "language": "Unconfirmed",
+                "locator": "Ray · normalized publisher feed headline",
+                "accessNote": "Public feed. Check publisher terms before redistribution. Updated · 2026-12-27T18:05:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+                "excerpt": "Fixture: Example Evening repeats the Example Junction notice",
+                "synthetic": false,
+                "supersedesExternalRecordId": "",
+                "revisionNote": ""
+              },
+              "intake": {
+                "method": "ray_feed",
+                "sourceSystem": "omnis-ray-v1",
+                "label": "Ray · Global Updates",
+                "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:05:00.000Z",
+                "revision": 3
+              },
+              "origin": {
+                "group": "fixture-evening",
+                "basis": "Not established",
+                "note": "The feed names no author or agency."
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "evidence.ray-unavailable": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"2-9c41d7e2\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-2bedeae7014ee0c1a925409809c44d17e865ca84"
+          ]
+        }
+      },
+      "status": 503,
+      "response": {
+        "error": "ray_unavailable",
+        "message": "Ray is not responding. Start Ray, or add a file downloaded from Ray."
+      }
+    },
+    "evidence.wrong-case-kind": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"1-9c41d7e2\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-2bedeae7014ee0c1a925409809c44d17e865ca84"
+          ]
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "wrong_case_kind",
+        "message": "This is a training case. It accepts only made-up records."
+      }
+    },
     "evidence.from-file": {
       "request": {
         "method": "POST",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/file",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"1\""
+          "If-Match": "\"1-9c41d7e2\""
         },
         "body": {
           "acknowledged": true,
@@ -1606,7 +2334,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"2\""
+        "ETag": "\"2-9c41d7e2\""
       },
       "response": {
         "intake": {
@@ -1624,15 +2352,18 @@
               "evidenceId": "ev-3"
             }
           ],
-          "alreadyHeld": []
+          "alreadyHeld": [],
+          "missing": []
         },
         "case": {
           "id": "case-7f3a91c2d4e5",
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "2-9c41d7e2",
           "revision": 2,
-          "submittedRevision": null,
+          "contentSha256": "d5b9118246e67ed4ecc1412482d2ea5b73242781d9005952c54c64f1b78a3303",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -1644,6 +2375,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "evidence.added",
           "members": [
             {
               "id": "person-asha",
@@ -1800,14 +2532,15 @@
       }
     },
     "evidence.repeated": {
-      "note": "Sending the same file again adds nothing and keeps the revision.",
+      "note": "Sending the same file again adds nothing and keeps the version and revision.",
       "request": {
         "method": "POST",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/file",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"2\""
+          "If-Match": "\"2-9c41d7e2\""
         },
         "body": {
           "acknowledged": true,
@@ -1881,7 +2614,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"2\""
+        "ETag": "\"2-9c41d7e2\""
       },
       "response": {
         "intake": {
@@ -1899,15 +2632,18 @@
               "externalRecordId": "training-correction",
               "evidenceId": "ev-3"
             }
-          ]
+          ],
+          "missing": []
         },
         "case": {
           "id": "case-7f3a91c2d4e5",
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "2-9c41d7e2",
           "revision": 2,
-          "submittedRevision": null,
+          "contentSha256": "d5b9118246e67ed4ecc1412482d2ea5b73242781d9005952c54c64f1b78a3303",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -1919,6 +2655,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "evidence.added",
           "members": [
             {
               "id": "person-asha",
@@ -2074,36 +2811,15 @@
         }
       }
     },
-    "evidence.ray-unavailable": {
-      "request": {
-        "method": "POST",
-        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ray",
-        "headers": {
-          "Content-Type": "application/json",
-          "X-Ruthless-Pilot": "1",
-          "If-Match": "\"1\""
-        },
-        "body": {
-          "acknowledged": true,
-          "recordIds": [
-            "ray-0000000000000000000000000000000000000000"
-          ]
-        }
-      },
-      "status": 503,
-      "response": {
-        "error": "ray_unavailable",
-        "message": "Ray is not responding. Start Ray, or add a file downloaded from Ray."
-      }
-    },
     "evidence.id-reused": {
       "request": {
         "method": "POST",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/file",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"2\""
+          "If-Match": "\"2-9c41d7e2\""
         },
         "body": {
           "acknowledged": true,
@@ -2152,8 +2868,9 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ev-2/corrections",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"2\""
+          "If-Match": "\"2-9c41d7e2\""
         },
         "body": {
           "originGroup": "fictional-integration-original",
@@ -2164,7 +2881,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"3\""
+        "ETag": "\"3-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -2172,8 +2889,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "3-9c41d7e2",
           "revision": 3,
-          "submittedRevision": null,
+          "contentSha256": "533773607ffe208e14a60a23f342a25fe5cfbb43ee5c04ff855a7fadb0a05583",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -2185,16 +2904,12 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "evidence.corrected",
           "members": [
             {
               "id": "person-asha",
               "name": "Asha (training analyst)",
               "role": "analyst"
-            },
-            {
-              "id": "person-ravi",
-              "name": "Ravi (training reviewer)",
-              "role": "reviewer"
             }
           ],
           "brief": {
@@ -2372,8 +3087,9 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"3\""
+          "If-Match": "\"4-9c41d7e2\""
         },
         "body": {
           "title": "Fictional pipeline incident",
@@ -2400,7 +3116,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"5-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -2408,8 +3124,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "5-9c41d7e2",
           "revision": 4,
-          "submittedRevision": null,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -2421,6 +3139,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "brief.saved",
           "members": [
             {
               "id": "person-asha",
@@ -2622,14 +3341,15 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/submit",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"5-9c41d7e2\""
         },
         "body": {}
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"6-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -2637,8 +3357,18 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "in_review",
+          "version": "6-9c41d7e2",
           "revision": 4,
-          "submittedRevision": 4,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": {
+            "id": "sub-51d0c7",
+            "revision": 4,
+            "at": "2026-12-28T10:15:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            }
+          },
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -2650,6 +3380,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "case.submitted",
           "members": [
             {
               "id": "person-asha",
@@ -2848,8 +3579,9 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/submit",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"3\""
+          "If-Match": "\"4-9c41d7e2\""
         },
         "body": {}
       },
@@ -2870,14 +3602,15 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/withdraw",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"6-9c41d7e2\""
         },
         "body": {}
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"7-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -2885,8 +3618,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "7-9c41d7e2",
           "revision": 4,
-          "submittedRevision": null,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -2898,6 +3633,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "case.withdrawn",
           "members": [
             {
               "id": "person-asha",
@@ -3093,16 +3829,329 @@
         }
       }
     },
+    "case.resubmit": {
+      "note": "Follows case.withdraw with no edits. The revision is the same, but the version and the submission ID are new.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/submit",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"7-9c41d7e2\""
+        },
+        "body": {}
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"8-9c41d7e2\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "in_review",
+          "version": "8-9c41d7e2",
+          "revision": 4,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": {
+            "id": "sub-b90f26",
+            "revision": 4,
+            "at": "2026-12-28T10:17:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            }
+          },
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:17:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "lastChange": "case.submitted",
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "withdraw",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "review.stale-after-resubmit": {
+      "note": "The reviewer approved the first submission, but the request arrived after case.withdraw and case.resubmit. Revision 4 is unchanged, and the approval is still refused.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"6-9c41d7e2\""
+        },
+        "body": {
+          "submissionId": "sub-51d0c7",
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "version_conflict",
+        "message": "The case changed after you opened it. Nothing was saved.",
+        "current": {
+          "version": "8-9c41d7e2",
+          "revision": 4,
+          "state": "in_review",
+          "submissionId": "sub-b90f26",
+          "updatedAt": "2026-12-28T10:17:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "lastChange": "case.submitted"
+        }
+      }
+    },
+    "review.stale-after-member-change": {
+      "note": "An admin added a reviewer while this approval was on its way. The content and submission are the same, so reloading and approving again is enough.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"6-9c41d7e2\""
+        },
+        "body": {
+          "submissionId": "sub-51d0c7",
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "version_conflict",
+        "message": "The case changed after you opened it. Nothing was saved.",
+        "current": {
+          "version": "7-9c41d7e2",
+          "revision": 4,
+          "state": "in_review",
+          "submissionId": "sub-51d0c7",
+          "updatedAt": "2026-12-28T10:18:00.000Z",
+          "updatedBy": {
+            "id": "person-meera",
+            "name": "Meera (training admin)"
+          },
+          "lastChange": "member.added"
+        }
+      }
+    },
     "review.request-changes": {
       "request": {
         "method": "POST",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"6-9c41d7e2\""
         },
         "body": {
+          "submissionId": "sub-51d0c7",
           "decision": "request_changes",
           "feedback": "Say whether the repost counts as separate support.",
           "sourcesConsidered": true
@@ -3110,7 +4159,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"4\""
+        "ETag": "\"7-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -3118,8 +4167,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "changes_requested",
+          "version": "7-9c41d7e2",
           "revision": 4,
-          "submittedRevision": null,
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+          "submission": null,
           "approvedRevision": null,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -3131,6 +4182,7 @@
             "id": "person-ravi",
             "name": "Ravi (training reviewer)"
           },
+          "lastChange": "review.changes_requested",
           "members": [
             {
               "id": "person-asha",
@@ -3317,6 +4369,7 @@
           "reviews": [
             {
               "id": "review-1",
+              "submissionId": "sub-51d0c7",
               "revision": 4,
               "decision": "request_changes",
               "feedback": "Say whether the repost counts as separate support.",
@@ -3340,10 +4393,12 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"6-9c41d7e2\""
         },
         "body": {
+          "submissionId": "sub-51d0c7",
           "decision": "request_changes",
           "feedback": "",
           "sourcesConsidered": true
@@ -3362,8 +4417,9 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/submit",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"7-9c41d7e2\""
         },
         "body": {}
       },
@@ -3372,13 +4428,16 @@
         "error": "nothing_changed",
         "message": "Change the brief or evidence before sending it back.",
         "current": {
+          "version": "7-9c41d7e2",
           "revision": 4,
           "state": "changes_requested",
+          "submissionId": null,
           "updatedAt": "2026-12-28T10:20:00.000Z",
           "updatedBy": {
             "id": "person-ravi",
             "name": "Ravi (training reviewer)"
-          }
+          },
+          "lastChange": "review.changes_requested"
         }
       }
     },
@@ -3388,10 +4447,12 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"5\""
+          "If-Match": "\"9-9c41d7e2\""
         },
         "body": {
+          "submissionId": "sub-e3a48b",
           "decision": "approve",
           "feedback": "",
           "sourcesConsidered": true
@@ -3399,7 +4460,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"5\""
+        "ETag": "\"10-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -3407,8 +4468,18 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "approved",
+          "version": "10-9c41d7e2",
           "revision": 5,
-          "submittedRevision": 5,
+          "contentSha256": "f7390aa1545fa14ead7818a4cdff69b8cfd0ee789ffbc943400053266aa5dfd1",
+          "submission": {
+            "id": "sub-e3a48b",
+            "revision": 5,
+            "at": "2026-12-28T10:29:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            }
+          },
           "approvedRevision": 5,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -3420,6 +4491,7 @@
             "id": "person-ravi",
             "name": "Ravi (training reviewer)"
           },
+          "lastChange": "review.approved",
           "members": [
             {
               "id": "person-asha",
@@ -3615,6 +4687,7 @@
           "reviews": [
             {
               "id": "review-1",
+              "submissionId": "sub-51d0c7",
               "revision": 4,
               "decision": "request_changes",
               "feedback": "Say whether the repost counts as separate support.",
@@ -3626,6 +4699,7 @@
             },
             {
               "id": "review-2",
+              "submissionId": "sub-e3a48b",
               "revision": 5,
               "decision": "approve",
               "feedback": "",
@@ -3650,8 +4724,9 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/reopen",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"5\""
+          "If-Match": "\"10-9c41d7e2\""
         },
         "body": {
           "reason": "A new fictional report arrived."
@@ -3659,7 +4734,7 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"5\""
+        "ETag": "\"11-9c41d7e2\""
       },
       "response": {
         "case": {
@@ -3667,8 +4742,10 @@
           "title": "Fictional pipeline incident",
           "training": true,
           "state": "draft",
+          "version": "11-9c41d7e2",
           "revision": 5,
-          "submittedRevision": null,
+          "contentSha256": "f7390aa1545fa14ead7818a4cdff69b8cfd0ee789ffbc943400053266aa5dfd1",
+          "submission": null,
           "approvedRevision": 5,
           "createdAt": "2026-12-28T10:05:00.000Z",
           "createdBy": {
@@ -3680,6 +4757,7 @@
             "id": "person-asha",
             "name": "Asha (training analyst)"
           },
+          "lastChange": "case.reopened",
           "members": [
             {
               "id": "person-asha",
@@ -3875,6 +4953,7 @@
           "reviews": [
             {
               "id": "review-1",
+              "submissionId": "sub-51d0c7",
               "revision": 4,
               "decision": "request_changes",
               "feedback": "Say whether the repost counts as separate support.",
@@ -3886,6 +4965,7 @@
             },
             {
               "id": "review-2",
+              "submissionId": "sub-e3a48b",
               "revision": 5,
               "decision": "approve",
               "feedback": "",
@@ -3923,7 +5003,8 @@
               "name": "Asha (training analyst)"
             },
             "change": "Brief saved",
-            "decision": "approve"
+            "reviewStatus": "approved",
+            "contentSha256": "f7390aa1545fa14ead7818a4cdff69b8cfd0ee789ffbc943400053266aa5dfd1"
           },
           {
             "revision": 4,
@@ -3933,7 +5014,8 @@
               "name": "Asha (training analyst)"
             },
             "change": "Brief saved",
-            "decision": "request_changes"
+            "reviewStatus": "changes_requested",
+            "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8"
           },
           {
             "revision": 3,
@@ -3943,7 +5025,8 @@
               "name": "Asha (training analyst)"
             },
             "change": "Evidence corrected",
-            "decision": null
+            "reviewStatus": "not_submitted",
+            "contentSha256": "533773607ffe208e14a60a23f342a25fe5cfbb43ee5c04ff855a7fadb0a05583"
           },
           {
             "revision": 2,
@@ -3953,7 +5036,8 @@
               "name": "Asha (training analyst)"
             },
             "change": "3 records added",
-            "decision": null
+            "reviewStatus": "not_submitted",
+            "contentSha256": "d5b9118246e67ed4ecc1412482d2ea5b73242781d9005952c54c64f1b78a3303"
           },
           {
             "revision": 1,
@@ -3963,7 +5047,8 @@
               "name": "Asha (training analyst)"
             },
             "change": "Case created",
-            "decision": null
+            "reviewStatus": "not_submitted",
+            "contentSha256": "87c73f5543e46e601f240bfc656c359426d19f0076f90fe5940d3fb0b0b4cb64"
           }
         ]
       }
@@ -3983,6 +5068,8 @@
             "name": "Asha (training analyst)"
           },
           "change": "Brief saved",
+          "reviewStatus": "changes_requested",
+          "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
           "brief": {
             "title": "Fictional pipeline incident",
             "question": "What do the fictional reports support about the cause?",
@@ -4153,9 +5240,506 @@
               "replaces": "ev-1",
               "replacedBy": null
             }
-          ],
-          "decision": "request_changes"
+          ]
         }
+      }
+    },
+    "export.approved-json": {
+      "note": "The text is made up. Links, record IDs, timestamps and excerpts are exactly as Ray sent them.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/export?revision=5&format=json"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"undefined\"",
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.json\"",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "response": {
+        "format": "ruthless-pilot-export",
+        "formatVersion": 1,
+        "contract": "pilot-1",
+        "status": "approved",
+        "label": "APPROVED: revision 5",
+        "case": {
+          "id": "case-2b8d60e9f1a7",
+          "title": "Fixture only: Example Junction",
+          "training": false
+        },
+        "revision": 5,
+        "reviewStatus": "approved",
+        "contentSha256": "cd9c351eb123383d94494f0e4bf7a2c46dc25c059f78e689107f7765f345d1bc",
+        "approval": {
+          "reviewId": "review-1",
+          "submissionId": "sub-07ce91",
+          "by": {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)"
+          },
+          "at": "2026-12-28T11:20:00.000Z"
+        },
+        "caseAtExport": {
+          "state": "approved",
+          "newestRevision": 5
+        },
+        "exportedAt": "2026-12-28T11:22:00.000Z",
+        "exportedBy": {
+          "id": "person-asha",
+          "name": "Asha (training analyst)"
+        },
+        "brief": {
+          "title": "Fixture only: Example Junction",
+          "question": "What do the made-up reports support about the pause?",
+          "findings": [
+            {
+              "text": "The fictional desk announced a pause.",
+              "citations": [
+                {
+                  "evidenceId": "ev-1",
+                  "relation": "Supports"
+                }
+              ]
+            },
+            {
+              "text": "A second made-up publisher reported that services resumed.",
+              "citations": [
+                {
+                  "evidenceId": "ev-2",
+                  "relation": "Supports"
+                }
+              ]
+            },
+            {
+              "text": "The evening report repeats the desk notice and is not separate support.",
+              "citations": [
+                {
+                  "evidenceId": "ev-3",
+                  "relation": "Context"
+                }
+              ]
+            }
+          ],
+          "judgment": "The pause is supported by the desk that issued it. The restart rests on one report.",
+          "confidence": "Moderate",
+          "uncertainty": "Only one made-up publisher reports the restart, and it gives a date without a time."
+        },
+        "evidence": [
+          {
+            "id": "ev-1",
+            "original": {
+              "externalRecordId": "ray-2bedeae7014ee0c1a925409809c44d17e865ca84",
+              "assessmentId": "public-safety-research",
+              "title": "Fixture: fictional desk pauses services at Example Junction",
+              "publisher": "Fictional Rail Desk (fixture)",
+              "originGroup": "fixture-rail-desk",
+              "originBasis": "Issuing authority",
+              "originNote": "Fictional Rail Desk (fixture) issued this statement.",
+              "url": "https://example.org/fixture/rail-notice?ref=42",
+              "reportedAt": "2026-12-27",
+              "recordedAt": "2026-12-28",
+              "language": "Unconfirmed",
+              "locator": "Ray · normalized publisher feed headline",
+              "accessNote": "Public feed. Check publisher terms before redistribution. Published · 2026-12-27T04:31:07.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+              "excerpt": "Fixture: fictional desk pauses services at Example Junction",
+              "synthetic": false,
+              "supersedesExternalRecordId": "",
+              "revisionNote": ""
+            },
+            "intake": {
+              "method": "ray_feed",
+              "sourceSystem": "omnis-ray-v1",
+              "label": "Ray · Global Updates",
+              "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              },
+              "at": "2026-12-28T11:02:00.000Z",
+              "revision": 2
+            },
+            "origin": {
+              "group": "fixture-rail-desk",
+              "basis": "Issuing authority",
+              "note": "Fictional Rail Desk (fixture) issued this statement."
+            },
+            "corrections": [],
+            "replaces": null,
+            "replacedBy": null
+          },
+          {
+            "id": "ev-2",
+            "original": {
+              "externalRecordId": "ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4",
+              "assessmentId": "public-safety-research",
+              "title": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+              "publisher": "Example Daily (fixture)",
+              "originGroup": "fixture-daily",
+              "originBasis": "Not established",
+              "originNote": "Publisher byline: Example Daily staff. Check the original for agency credits.",
+              "url": "https://example.org/fixture/daily/resume",
+              "reportedAt": "2026-12-27",
+              "recordedAt": "2026-12-28",
+              "language": "Unconfirmed",
+              "locator": "Ray · normalized publisher feed headline",
+              "accessNote": "Public feed. Check publisher terms before redistribution. 2026-12-27 · Date only · Feed stamp 2026-12-27T00:00:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+              "excerpt": "Fixture: Example Junction services resume · सेवाएँ बहाल",
+              "synthetic": false,
+              "supersedesExternalRecordId": "",
+              "revisionNote": ""
+            },
+            "intake": {
+              "method": "ray_feed",
+              "sourceSystem": "omnis-ray-v1",
+              "label": "Ray · Global Updates",
+              "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              },
+              "at": "2026-12-28T11:02:00.000Z",
+              "revision": 2
+            },
+            "origin": {
+              "group": "fixture-daily",
+              "basis": "Not established",
+              "note": "Publisher byline: Example Daily staff. Check the original for agency credits."
+            },
+            "corrections": [],
+            "replaces": null,
+            "replacedBy": null
+          },
+          {
+            "id": "ev-3",
+            "original": {
+              "externalRecordId": "ray-1df0ad5c29a09475366cc4cb5a9a49af34fcfda5",
+              "assessmentId": "public-safety-research",
+              "title": "Fixture: Example Evening repeats the Example Junction notice",
+              "publisher": "Example Evening (fixture)",
+              "originGroup": "fixture-evening",
+              "originBasis": "Not established",
+              "originNote": "The feed names no author or agency.",
+              "url": "https://example.org/fixture/evening/repeat",
+              "reportedAt": "2026-12-27",
+              "recordedAt": "2026-12-28",
+              "language": "Unconfirmed",
+              "locator": "Ray · normalized publisher feed headline",
+              "accessNote": "Public feed. Check publisher terms before redistribution. Updated · 2026-12-27T18:05:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.",
+              "excerpt": "Fixture: Example Evening repeats the Example Junction notice",
+              "synthetic": false,
+              "supersedesExternalRecordId": "",
+              "revisionNote": ""
+            },
+            "intake": {
+              "method": "ray_feed",
+              "sourceSystem": "omnis-ray-v1",
+              "label": "Ray · Global Updates",
+              "permissionNote": "The analyst confirmed the source conditions for research review. Verify rights and underlying sources independently.",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              },
+              "at": "2026-12-28T11:05:00.000Z",
+              "revision": 3
+            },
+            "origin": {
+              "group": "fixture-rail-desk",
+              "basis": "Analyst assigned",
+              "note": "The article repeats the desk notice and names no other source."
+            },
+            "corrections": [
+              {
+                "id": "fix-1",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T11:07:00.000Z",
+                "revision": 4,
+                "reason": "Compared the wording with the desk notice.",
+                "from": {
+                  "group": "fixture-evening",
+                  "basis": "Not established",
+                  "note": "The feed names no author or agency."
+                },
+                "to": {
+                  "group": "fixture-rail-desk",
+                  "basis": "Analyst assigned",
+                  "note": "The article repeats the desk notice and names no other source."
+                }
+              }
+            ],
+            "replaces": null,
+            "replacedBy": null
+          }
+        ],
+        "reviews": [
+          {
+            "id": "review-1",
+            "submissionId": "sub-07ce91",
+            "revision": 5,
+            "decision": "approve",
+            "feedback": "",
+            "by": {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)"
+            },
+            "at": "2026-12-28T11:20:00.000Z"
+          }
+        ]
+      }
+    },
+    "export.approved-markdown": {
+      "note": "The response is the file text, not JSON.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/export?revision=5&format=markdown"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.md\"",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "response": "# Fixture only: Example Junction\n\n**APPROVED: revision 5**\n\n- Case: case-2b8d60e9f1a7\n- Content SHA-256: cd9c351eb123383d94494f0e4bf7a2c46dc25c059f78e689107f7765f345d1bc\n- Approved by: Ravi (training reviewer), 2026-12-28T11:20:00.000Z (submission sub-07ce91)\n- Case when exported: approved, newest revision 5\n- Exported by: Asha (training analyst), 2026-12-28T11:22:00.000Z\n\n## Question\n\nWhat do the made-up reports support about the pause?\n\n## Findings\n\n1. The fictional desk announced a pause. (ev-1, Supports)\n2. A second made-up publisher reported that services resumed. (ev-2, Supports)\n3. The evening report repeats the desk notice and is not separate support. (ev-3, Context)\n\n## Judgment\n\nThe pause is supported by the desk that issued it. The restart rests on one report. Confidence: Moderate.\n\n## Uncertainty\n\nOnly one made-up publisher reports the restart, and it gives a date without a time.\n\n## Evidence\n\n### ev-1: Fixture: fictional desk pauses services at Example Junction\n\n- Publisher: Fictional Rail Desk (fixture)\n- Source: <https://example.org/fixture/rail-notice?ref=42>\n- Record ID: ray-2bedeae7014ee0c1a925409809c44d17e865ca84\n- Report date: 2026-12-27. Recorded: 2026-12-28\n- Access note: Public feed. Check publisher terms before redistribution. Published · 2026-12-27T04:31:07.000Z. Retrieved 2026-12-28T10:52:41.306Z.\n- Excerpt from: Ray · normalized publisher feed headline\n- Original origin: Issuing authority, group fixture-rail-desk. Fictional Rail Desk (fixture) issued this statement.\n- Added by: Asha (training analyst), 2026-12-28T11:02:00.000Z, from Ray\n\n> Fixture: fictional desk pauses services at Example Junction\n\n### ev-2: Fixture: Example Junction services resume · सेवाएँ बहाल\n\n- Publisher: Example Daily (fixture)\n- Source: <https://example.org/fixture/daily/resume>\n- Record ID: ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4\n- Report date: 2026-12-27. Recorded: 2026-12-28\n- Access note: Public feed. Check publisher terms before redistribution. 2026-12-27 · Date only · Feed stamp 2026-12-27T00:00:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.\n- Excerpt from: Ray · normalized publisher feed headline\n- Original origin: Not established, group fixture-daily. Publisher byline: Example Daily staff. Check the original for agency credits.\n- Added by: Asha (training analyst), 2026-12-28T11:02:00.000Z, from Ray\n\n> Fixture: Example Junction services resume · सेवाएँ बहाल\n\n### ev-3: Fixture: Example Evening repeats the Example Junction notice\n\n- Publisher: Example Evening (fixture)\n- Source: <https://example.org/fixture/evening/repeat>\n- Record ID: ray-1df0ad5c29a09475366cc4cb5a9a49af34fcfda5\n- Report date: 2026-12-27. Recorded: 2026-12-28\n- Access note: Public feed. Check publisher terms before redistribution. Updated · 2026-12-27T18:05:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.\n- Excerpt from: Ray · normalized publisher feed headline\n- Original origin: Not established, group fixture-evening. The feed names no author or agency.\n- Corrected origin: Analyst assigned, group fixture-rail-desk. The article repeats the desk notice and names no other source. Reason: Compared the wording with the desk notice. (Asha (training analyst), 2026-12-28T11:07:00.000Z)\n- Added by: Asha (training analyst), 2026-12-28T11:05:00.000Z, from Ray\n\n> Fixture: Example Evening repeats the Example Junction notice\n"
+    },
+    "export.withdrawn-refused": {
+      "note": "Follows case.withdraw.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/export?revision=4&format=json"
+      },
+      "status": 409,
+      "response": {
+        "error": "not_approved",
+        "message": "Revision 4 is not approved. You can download it as a working copy.",
+        "reviewStatus": "withdrawn",
+        "current": {
+          "version": "7-9c41d7e2",
+          "revision": 4,
+          "state": "draft",
+          "submissionId": null,
+          "updatedAt": "2026-12-28T10:16:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "lastChange": "case.withdrawn"
+        }
+      }
+    },
+    "export.withdrawn-working-copy": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/export?revision=4&format=json&working=true"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"undefined\"",
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"case-7f3a91c2d4e5-r4-NOT-APPROVED.json\"",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "response": {
+        "format": "ruthless-pilot-export",
+        "formatVersion": 1,
+        "contract": "pilot-1",
+        "status": "working_copy",
+        "label": "WORKING COPY, NOT APPROVED: revision 4",
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true
+        },
+        "revision": 4,
+        "reviewStatus": "withdrawn",
+        "contentSha256": "b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8",
+        "approval": null,
+        "caseAtExport": {
+          "state": "draft",
+          "newestRevision": 4
+        },
+        "exportedAt": "2026-12-28T10:16:00.000Z",
+        "exportedBy": {
+          "id": "person-asha",
+          "name": "Asha (training analyst)"
+        },
+        "brief": {
+          "title": "Fictional pipeline incident",
+          "question": "What do the fictional reports support about the cause?",
+          "findings": [
+            {
+              "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+              "citations": [
+                {
+                  "evidenceId": "ev-1",
+                  "relation": "Context"
+                },
+                {
+                  "evidenceId": "ev-3",
+                  "relation": "Challenges"
+                }
+              ]
+            }
+          ],
+          "judgment": "The reports do not establish a cause.",
+          "confidence": "Low",
+          "uncertainty": "All three records trace back to one fictional desk."
+        },
+        "evidence": [
+          {
+            "id": "ev-1",
+            "original": {
+              "originBasis": "Analyst assigned",
+              "originNote": "",
+              "assessmentId": "public-safety-research",
+              "publisher": "Fictional integration desk",
+              "originGroup": "fictional-integration-original",
+              "url": "",
+              "reportedAt": "2026-12-28",
+              "recordedAt": "2026-12-28",
+              "language": "English / Hindi",
+              "locator": "Paragraph 1",
+              "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+              "synthetic": true,
+              "supersedesExternalRecordId": "",
+              "revisionNote": "",
+              "externalRecordId": "training-original",
+              "title": "Initial fictional account",
+              "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+            },
+            "intake": {
+              "method": "file",
+              "sourceSystem": "ruthless-training-import-v1",
+              "label": "Synthetic integration training batch",
+              "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              },
+              "at": "2026-12-28T10:06:00.000Z",
+              "revision": 2
+            },
+            "origin": {
+              "group": "fictional-integration-original",
+              "basis": "Analyst assigned",
+              "note": ""
+            },
+            "corrections": [],
+            "replaces": null,
+            "replacedBy": "ev-3"
+          },
+          {
+            "id": "ev-2",
+            "original": {
+              "originBasis": "Analyst assigned",
+              "originNote": "",
+              "assessmentId": "public-safety-research",
+              "publisher": "Fictional repost desk",
+              "originGroup": "fictional-integration-original",
+              "url": "",
+              "reportedAt": "2026-12-28",
+              "recordedAt": "2026-12-28",
+              "language": "English / Hindi",
+              "locator": "Paragraph 1",
+              "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+              "synthetic": true,
+              "supersedesExternalRecordId": "",
+              "revisionNote": "",
+              "externalRecordId": "training-repost",
+              "title": "Repost of the fictional account",
+              "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+            },
+            "intake": {
+              "method": "file",
+              "sourceSystem": "ruthless-training-import-v1",
+              "label": "Synthetic integration training batch",
+              "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              },
+              "at": "2026-12-28T10:06:00.000Z",
+              "revision": 2
+            },
+            "origin": {
+              "group": "fictional-integration-original",
+              "basis": "Analyst assigned",
+              "note": "The repost quotes the original account word for word."
+            },
+            "corrections": [
+              {
+                "id": "fix-1",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:09:00.000Z",
+                "revision": 3,
+                "reason": "Read both passages. The repost adds nothing of its own.",
+                "from": {
+                  "group": "fictional-integration-original",
+                  "basis": "Analyst assigned",
+                  "note": ""
+                },
+                "to": {
+                  "group": "fictional-integration-original",
+                  "basis": "Analyst assigned",
+                  "note": "The repost quotes the original account word for word."
+                }
+              }
+            ],
+            "replaces": null,
+            "replacedBy": null
+          },
+          {
+            "id": "ev-3",
+            "original": {
+              "originBasis": "Analyst assigned",
+              "originNote": "",
+              "assessmentId": "public-safety-research",
+              "publisher": "Fictional integration desk",
+              "originGroup": "fictional-integration-original",
+              "url": "",
+              "reportedAt": "2026-12-28",
+              "recordedAt": "2026-12-28",
+              "language": "English / Hindi",
+              "locator": "Paragraph 1",
+              "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+              "synthetic": true,
+              "supersedesExternalRecordId": "training-original",
+              "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+              "externalRecordId": "training-correction",
+              "title": "Correction to the fictional account",
+              "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+            },
+            "intake": {
+              "method": "file",
+              "sourceSystem": "ruthless-training-import-v1",
+              "label": "Synthetic integration training batch",
+              "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              },
+              "at": "2026-12-28T10:06:00.000Z",
+              "revision": 2
+            },
+            "origin": {
+              "group": "fictional-integration-original",
+              "basis": "Analyst assigned",
+              "note": ""
+            },
+            "corrections": [],
+            "replaces": "ev-1",
+            "replacedBy": null
+          }
+        ],
+        "reviews": []
       }
     },
     "activity.case": {
@@ -4176,6 +5760,7 @@
             "action": "review.approved",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 5,
+            "submissionId": "sub-e3a48b",
             "summary": "Approved revision 5"
           },
           {
@@ -4188,6 +5773,7 @@
             "action": "case.submitted",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 5,
+            "submissionId": "sub-e3a48b",
             "summary": "Sent revision 5 for review"
           },
           {
@@ -4200,6 +5786,7 @@
             "action": "brief.saved",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 5,
+            "submissionId": null,
             "summary": "Saved revision 5"
           },
           {
@@ -4212,6 +5799,7 @@
             "action": "review.changes_requested",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 4,
+            "submissionId": "sub-51d0c7",
             "summary": "Requested changes to revision 4"
           },
           {
@@ -4224,6 +5812,7 @@
             "action": "case.submitted",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 4,
+            "submissionId": "sub-51d0c7",
             "summary": "Sent revision 4 for review"
           },
           {
@@ -4236,6 +5825,7 @@
             "action": "brief.saved",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 4,
+            "submissionId": null,
             "summary": "Saved revision 4"
           },
           {
@@ -4247,7 +5837,8 @@
             },
             "action": "member.added",
             "caseId": "case-7f3a91c2d4e5",
-            "revision": null,
+            "revision": 3,
+            "submissionId": null,
             "summary": "Gave Ravi (training reviewer) access"
           },
           {
@@ -4260,6 +5851,7 @@
             "action": "evidence.corrected",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 3,
+            "submissionId": null,
             "summary": "Corrected the origin of ev-2"
           },
           {
@@ -4272,6 +5864,7 @@
             "action": "evidence.added",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 2,
+            "submissionId": null,
             "summary": "Added 3 records"
           },
           {
@@ -4284,6 +5877,7 @@
             "action": "case.created",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 1,
+            "submissionId": null,
             "summary": "Created the case"
           }
         ],
@@ -4308,6 +5902,7 @@
             "action": "access.denied",
             "caseId": "case-7f3a91c2d4e5",
             "revision": 5,
+            "submissionId": null,
             "summary": "Tried to review without permission"
           },
           {
@@ -4317,6 +5912,7 @@
             "action": "session.failed",
             "caseId": null,
             "revision": null,
+            "submissionId": null,
             "summary": "Sign-in failed"
           }
         ],
@@ -4337,6 +5933,7 @@
             "username": "asha",
             "role": "analyst",
             "active": true,
+            "inactiveReason": null,
             "mustChangePassword": false,
             "createdAt": "2026-12-28T10:00:00.000Z",
             "lastSignInAt": "2026-12-28T10:04:00.000Z"
@@ -4347,6 +5944,7 @@
             "username": "meera",
             "role": "admin",
             "active": true,
+            "inactiveReason": null,
             "mustChangePassword": false,
             "createdAt": "2026-12-28T10:00:00.000Z",
             "lastSignInAt": "2026-12-28T10:04:00.000Z"
@@ -4357,6 +5955,7 @@
             "username": "ravi",
             "role": "reviewer",
             "active": true,
+            "inactiveReason": null,
             "mustChangePassword": false,
             "createdAt": "2026-12-28T10:00:00.000Z",
             "lastSignInAt": "2026-12-28T10:04:00.000Z"
@@ -4370,6 +5969,7 @@
         "path": "/api/pilot/people",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -4386,6 +5986,7 @@
           "username": "ravi",
           "role": "reviewer",
           "active": true,
+          "inactiveReason": null,
           "mustChangePassword": true,
           "createdAt": "2026-12-28T10:00:00.000Z",
           "lastSignInAt": null
@@ -4399,6 +6000,7 @@
         "path": "/api/pilot/people/person-ravi",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -4413,10 +6015,153 @@
           "username": "ravi",
           "role": "reviewer",
           "active": false,
+          "inactiveReason": "disabled",
           "mustChangePassword": false,
           "createdAt": "2026-12-28T10:00:00.000Z",
           "lastSignInAt": "2026-12-28T10:04:00.000Z"
         }
+      }
+    },
+    "people.enable": {
+      "note": "Turning any account back on gives it a new temporary password.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/pilot/people/person-ravi",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "active": true
+        }
+      },
+      "status": 200,
+      "response": {
+        "person": {
+          "id": "person-ravi",
+          "name": "Ravi (training reviewer)",
+          "username": "ravi",
+          "role": "reviewer",
+          "active": true,
+          "inactiveReason": null,
+          "mustChangePassword": true,
+          "createdAt": "2026-12-28T10:00:00.000Z",
+          "lastSignInAt": "2026-12-28T10:04:00.000Z"
+        },
+        "temporaryPassword": "<shown once>"
+      }
+    },
+    "people.after-restore": {
+      "note": "After a restore, everyone except the named admin is off until an admin turns them back on.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/people"
+      },
+      "status": 200,
+      "response": {
+        "people": [
+          {
+            "id": "person-asha",
+            "name": "Asha (training analyst)",
+            "username": "asha",
+            "role": "analyst",
+            "active": false,
+            "inactiveReason": "restored",
+            "mustChangePassword": false,
+            "createdAt": "2026-12-28T10:00:00.000Z",
+            "lastSignInAt": "2026-12-28T10:04:00.000Z"
+          },
+          {
+            "id": "person-meera",
+            "name": "Meera (training admin)",
+            "username": "meera",
+            "role": "admin",
+            "active": true,
+            "inactiveReason": null,
+            "mustChangePassword": false,
+            "createdAt": "2026-12-28T10:00:00.000Z",
+            "lastSignInAt": "2026-12-28T10:04:00.000Z"
+          },
+          {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)",
+            "username": "ravi",
+            "role": "reviewer",
+            "active": false,
+            "inactiveReason": "restored",
+            "mustChangePassword": false,
+            "createdAt": "2026-12-28T10:00:00.000Z",
+            "lastSignInAt": "2026-12-28T10:04:00.000Z"
+          }
+        ]
+      }
+    },
+    "people.reset-password": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/people/person-ravi/password",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {}
+      },
+      "status": 200,
+      "response": {
+        "person": {
+          "id": "person-ravi",
+          "name": "Ravi (training reviewer)",
+          "username": "ravi",
+          "role": "reviewer",
+          "active": true,
+          "inactiveReason": null,
+          "mustChangePassword": true,
+          "createdAt": "2026-12-28T10:00:00.000Z",
+          "lastSignInAt": "2026-12-28T10:04:00.000Z"
+        },
+        "temporaryPassword": "<shown once>"
+      }
+    },
+    "people.username-taken": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/people",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "username": "ravi",
+          "name": "Another person",
+          "role": "analyst"
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "username_taken",
+        "message": "That username is already in use."
+      }
+    },
+    "people.last-admin": {
+      "request": {
+        "method": "PATCH",
+        "path": "/api/pilot/people/person-meera",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "active": false
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "last_admin",
+        "message": "Make someone else an admin first."
       }
     },
     "members.add": {
@@ -4425,12 +6170,17 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/members/person-ravi",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {}
       },
       "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4-9c41d7e2\""
+      },
       "response": {
+        "version": "4-9c41d7e2",
         "members": [
           {
             "id": "person-asha",
@@ -4446,17 +6196,23 @@
       }
     },
     "members.remove": {
+      "note": "Removed during review. A late approval from this person gets problem.access-removed.",
       "request": {
         "method": "DELETE",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/members/person-ravi",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {}
       },
       "status": 200,
+      "responseHeaders": {
+        "ETag": "\"7-9c41d7e2\""
+      },
       "response": {
+        "version": "7-9c41d7e2",
         "members": [
           {
             "id": "person-asha",
@@ -4466,25 +6222,8 @@
         ]
       }
     },
-    "people.last-admin": {
-      "request": {
-        "method": "PATCH",
-        "path": "/api/pilot/people/person-meera",
-        "headers": {
-          "Content-Type": "application/json",
-          "X-Ruthless-Pilot": "1"
-        },
-        "body": {
-          "active": false
-        }
-      },
-      "status": 409,
-      "response": {
-        "error": "last_admin",
-        "message": "Make someone else an admin first."
-      }
-    },
     "problem.signed-out": {
+      "note": "No session cookie was sent.",
       "request": {
         "method": "GET",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5"
@@ -4493,6 +6232,99 @@
       "response": {
         "error": "signed_out",
         "message": "Sign in to continue."
+      }
+    },
+    "problem.signed-out-export": {
+      "note": "A refused download is a JSON error, never a file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/export?revision=5&format=json"
+      },
+      "status": 401,
+      "response": {
+        "error": "signed_out",
+        "message": "Sign in to continue."
+      }
+    },
+    "problem.session-ended": {
+      "note": "The account was disabled, or the session ran out, before this approval arrived. Nothing was saved.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"6-9c41d7e2\""
+        },
+        "body": {
+          "submissionId": "sub-51d0c7",
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 401,
+      "responseHeaders": {
+        "Set-Cookie": "ruthless_pilot_4291=; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
+      },
+      "response": {
+        "error": "session_ended",
+        "message": "Your session has ended. Sign in again."
+      }
+    },
+    "problem.cross-origin-write": {
+      "note": "A page on the desktop app tried to use the pilot.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://127.0.0.1:4181",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"6-9c41d7e2\"",
+          "Sec-Fetch-Site": "cross-site"
+        },
+        "body": {
+          "submissionId": "sub-51d0c7",
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 403,
+      "response": {
+        "error": "origin_rejected",
+        "message": "This request did not come from the pilot page."
+      }
+    },
+    "problem.cross-origin-read": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-2b8d60e9f1a7/export?revision=5&format=json",
+        "headers": {
+          "Sec-Fetch-Site": "cross-site"
+        }
+      },
+      "status": 403,
+      "response": {
+        "error": "origin_rejected",
+        "message": "This request did not come from the pilot page."
+      }
+    },
+    "problem.wrong-host": {
+      "note": "Only pilot.localhost is accepted.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/session",
+        "headers": {
+          "Host": "127.0.0.1:4291"
+        }
+      },
+      "status": 403,
+      "response": {
+        "error": "origin_rejected",
+        "message": "This request did not come from the pilot page."
       }
     },
     "problem.password-change-required": {
@@ -4513,10 +6345,12 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"6-9c41d7e2\""
         },
         "body": {
+          "submissionId": "sub-51d0c7",
           "decision": "approve",
           "feedback": "",
           "sourcesConsidered": true
@@ -4535,10 +6369,12 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"6-9c41d7e2\""
         },
         "body": {
+          "submissionId": "sub-51d0c7",
           "decision": "approve",
           "feedback": "",
           "sourcesConsidered": true
@@ -4551,9 +6387,22 @@
       }
     },
     "problem.access-removed": {
+      "note": "The reviewer lost access before this approval arrived.",
       "request": {
-        "method": "GET",
-        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"6-9c41d7e2\""
+        },
+        "body": {
+          "submissionId": "sub-51d0c7",
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
       },
       "status": 403,
       "response": {
@@ -4572,14 +6421,15 @@
         "message": "This case does not exist, or you do not have access."
       }
     },
-    "problem.revision-conflict": {
+    "problem.version-conflict": {
       "request": {
         "method": "PUT",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"3\""
+          "If-Match": "\"4-9c41d7e2\""
         },
         "body": {
           "title": "Fictional pipeline incident",
@@ -4606,16 +6456,19 @@
       },
       "status": 409,
       "response": {
-        "error": "revision_conflict",
-        "message": "Someone saved a newer version. Your text has not been saved.",
+        "error": "version_conflict",
+        "message": "The case changed after you opened it. Nothing was saved.",
         "current": {
+          "version": "5-9c41d7e2",
           "revision": 4,
           "state": "draft",
+          "submissionId": null,
           "updatedAt": "2026-12-28T10:14:00.000Z",
           "updatedBy": {
             "id": "person-asha",
             "name": "Asha (training analyst)"
-          }
+          },
+          "lastChange": "brief.saved"
         }
       }
     },
@@ -4625,8 +6478,9 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1",
-          "If-Match": "\"4\""
+          "If-Match": "\"6-9c41d7e2\""
         },
         "body": {
           "title": "Fictional pipeline incident",
@@ -4656,22 +6510,26 @@
         "error": "state_conflict",
         "message": "This case is in review. Withdraw it before editing.",
         "current": {
+          "version": "6-9c41d7e2",
           "revision": 4,
           "state": "in_review",
+          "submissionId": "sub-51d0c7",
           "updatedAt": "2026-12-28T10:15:00.000Z",
           "updatedBy": {
             "id": "person-asha",
             "name": "Asha (training analyst)"
-          }
+          },
+          "lastChange": "case.submitted"
         }
       }
     },
-    "problem.revision-missing": {
+    "problem.version-missing": {
       "request": {
         "method": "PUT",
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
         "headers": {
           "Content-Type": "application/json",
+          "Origin": "http://pilot.localhost:4291",
           "X-Ruthless-Pilot": "1"
         },
         "body": {
@@ -4699,7 +6557,7 @@
       },
       "status": 428,
       "response": {
-        "error": "revision_required",
+        "error": "version_required",
         "message": "Reload the case and try again."
       }
     },
@@ -4712,108 +6570,6 @@
       "response": {
         "error": "pilot_unavailable",
         "message": "The pilot server has a problem. Nothing was changed."
-      }
-    },
-    "evidence.from-ray": {
-      "note": "Placeholder IDs. The real reply carries the whole case, shaped like evidence.from-file with training false and intake.method ray_feed. It is left empty here so that no made-up record looks real.",
-      "request": {
-        "method": "POST",
-        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ray",
-        "headers": {
-          "Content-Type": "application/json",
-          "X-Ruthless-Pilot": "1",
-          "If-Match": "\"1\""
-        },
-        "body": {
-          "acknowledged": true,
-          "recordIds": [
-            "ray-0000000000000000000000000000000000000000",
-            "ray-1111111111111111111111111111111111111111"
-          ]
-        }
-      },
-      "status": 200,
-      "response": {
-        "intake": {
-          "added": [
-            {
-              "externalRecordId": "ray-0000000000000000000000000000000000000000",
-              "evidenceId": "ev-1"
-            }
-          ],
-          "alreadyHeld": [],
-          "missing": [
-            "ray-1111111111111111111111111111111111111111"
-          ]
-        },
-        "case": {}
-      }
-    },
-    "evidence.wrong-case-kind": {
-      "request": {
-        "method": "POST",
-        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ray",
-        "headers": {
-          "Content-Type": "application/json",
-          "X-Ruthless-Pilot": "1",
-          "If-Match": "\"1\""
-        },
-        "body": {
-          "acknowledged": true,
-          "recordIds": [
-            "ray-0000000000000000000000000000000000000000"
-          ]
-        }
-      },
-      "status": 409,
-      "response": {
-        "error": "wrong_case_kind",
-        "message": "This is a training case. It accepts only made-up records."
-      }
-    },
-    "people.reset-password": {
-      "request": {
-        "method": "POST",
-        "path": "/api/pilot/people/person-ravi/password",
-        "headers": {
-          "Content-Type": "application/json",
-          "X-Ruthless-Pilot": "1"
-        },
-        "body": {}
-      },
-      "status": 200,
-      "response": {
-        "person": {
-          "id": "person-ravi",
-          "name": "Ravi (training reviewer)",
-          "username": "ravi",
-          "role": "reviewer",
-          "active": true,
-          "mustChangePassword": true,
-          "createdAt": "2026-12-28T10:00:00.000Z",
-          "lastSignInAt": "2026-12-28T10:04:00.000Z"
-        },
-        "temporaryPassword": "<shown once>"
-      }
-    },
-    "people.username-taken": {
-      "request": {
-        "method": "POST",
-        "path": "/api/pilot/people",
-        "headers": {
-          "Content-Type": "application/json",
-          "X-Ruthless-Pilot": "1"
-        },
-        "body": {
-          "username": "ravi",
-          "name": "Another person",
-          "role": "analyst"
-        }
-      },
-      "status": 409,
-      "response": {
-        "error": "username_taken",
-        "message": "That username is already in use."
       }
     }
   }
