@@ -33,6 +33,34 @@ test('aircraft sample coverage shows failures and opens a successful sample as a
  await expect(page.getByRole('button',{name:'Nearby',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByLabel('Traffic search radius')).toHaveValue('250');
 });
+test('aircraft outage shows historical reports and still allows source review',async({page})=>{
+ const observedAt=new Date(Date.now()-180_000).toISOString();
+ const record={id:'aircraft:abcdef',kind:'aircraft',name:'BAW123',lat:51.47,lon:-.45,
+  provider:'adsb.lol',sourceUrl:'https://api.adsb.lol/v2/point/51.4700/-0.4500/100',
+  observedAt,altitudeFeet:9000,speedKnots:250,heading:90,type:'A320',details:{}};
+ await page.route('**/api/aviation/world',route=>route.fulfill({json:{status:'OFFLINE',records:[]}}));
+ await page.route('**/api/aviation?*',route=>{
+  const radius=new URL(route.request().url()).searchParams.get('radius');
+  const lastAircraftSnapshot=radius==='100'?{capturedAt:observedAt,records:[record]}:undefined;
+  return route.fulfill({json:{status:'OFFLINE',provider:record.provider,sourceUrl:record.sourceUrl,
+   licenseUrl:'https://www.adsb.lol/docs/privacy-license',retrievedAt:null,records:[],error:'Provider request timed out',lastAircraftSnapshot}});
+ });
+ await page.goto('/');
+ await page.getByRole('button',{name:'Aviation',exact:true}).click();
+ await page.getByRole('button',{name:'Explore Heathrow airspace'}).click();
+ await expect(page.getByRole('status').filter({hasText:'Source unavailable'})).toBeVisible();
+ await expect(page.getByRole('note').filter({hasText:'last aircraft snapshot'})).toBeVisible();
+ await page.getByRole('button',{name:/BAW123.*Historical/}).click();
+ const inspector=page.locator('.context-inspector');
+ await expect(inspector.getByRole('heading',{name:'Aircraft report',exact:true})).toBeVisible();
+ await expect(inspector).toContainText('Report time');
+ await expect(inspector).toContainText('9,000 feet');
+ await page.getByLabel('Traffic search radius').selectOption('50');
+ await expect(page.getByRole('heading',{name:'Aircraft reports unavailable'})).toBeVisible();
+ await expect(page.locator('.traffic-record')).toHaveCount(0);
+ await page.getByRole('button',{name:'Global Updates',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Global Updates',exact:true})).toBeVisible();
+});
 test('real airline reports open with source time and altitude',async({page})=>{await page.setViewportSize({width:1920,height:1080});await page.goto('/');await page.getByRole('button',{name:'Aviation',exact:true}).click();await page.getByRole('button',{name:'Explore Heathrow airspace'}).click();await expect(page.locator('.traffic-record').first()).toBeVisible({timeout:30000});await page.locator('.traffic-record').first().click();await expect(page.getByRole('heading',{name:'Aircraft report',exact:true})).toBeVisible();await expect(page.locator('.context-inspector')).toContainText('Report time');await expect(page.locator('.context-inspector')).toContainText('adsb.lol');await page.screenshot({path:'docs/aviation-reports.png',fullPage:true});});
 test('real Fintraffic vessel reports open with source attribution and reported destination',async({page})=>{await page.setViewportSize({width:1920,height:1080});await page.goto('/');await page.getByRole('button',{name:'Maritime',exact:true}).click();await page.getByRole('button',{name:'Explore Helsinki waters'}).click();await expect(page.locator('.traffic-record').first()).toBeVisible({timeout:30000});await page.locator('.traffic-record').first().click();await expect(page.getByRole('heading',{name:'Vessel report',exact:true})).toBeVisible();await expect(page.locator('.context-inspector')).toContainText('Fintraffic Digitraffic');await expect(page.locator('.context-inspector')).toContainText('Reported destination');await page.screenshot({path:'docs/maritime-reports.png',fullPage:true});});
 test('AI controls show the actual missing key state and cannot submit a request',async({page})=>{await page.goto('/');await page.getByRole('button',{name:'AI Analyst',exact:true}).click();await expect(page.getByText('No API key configured',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Analyze selected evidence'})).toBeDisabled();await expect(page.getByLabel('AI model')).toHaveValue('gpt-4.1-mini');await page.screenshot({path:'docs/ai-usage-controls.png',fullPage:true});});

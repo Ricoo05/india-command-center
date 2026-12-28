@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { setTimeout as wait } from 'node:timers/promises';
-import type { TrafficCoverageArea, TrafficFeed, TrafficRecord, TrafficSource } from '../shared/tracking.ts';
+import { AIRCRAFT_SNAPSHOT_MAX_AGE_MS, type TrafficCoverageArea, type TrafficFeed, type TrafficRecord, type TrafficSource } from '../shared/tracking.ts';
 import type { openDatabase } from './database.ts';
 const position={lat:z.number().finite().min(-90).max(90),lon:z.number().finite().min(-180).max(180)};
 const aircraft=z.object({hex:z.string().regex(/^[a-f0-9]{6}$/i),flight:z.string(),lat:position.lat,lon:position.lon,seen_pos:z.number().finite().nonnegative(),dbFlags:z.number().optional(),alt_baro:z.union([z.number(),z.string()]).optional(),gs:z.number().optional(),track:z.number().optional(),t:z.string().optional(),r:z.string().optional()});
@@ -55,10 +55,35 @@ export function createTrafficProviders(db:ReturnType<typeof openDatabase>,reques
  let vesselMetadata: Promise<z.infer<typeof vessel>[]> | undefined;
  async function json(url:string,timeoutMs=12000){const response=await request(url,{signal:AbortSignal.timeout(timeoutMs),redirect:'error',headers:{'User-Agent':'OMNIS-local-research/0.1','Digitraffic-User':'OMNIS-local-research/0.1',Accept:'application/json'}});if(!response.ok)throw new SourceResponseError(response.status,retryTime(response.headers.get('retry-after')));const body=await response.text();if(body.length>12_000_000)throw Error('Source response too large');return JSON.parse(body) as unknown;}
  async function run(key:string,provider:string,sourceUrl:string,licenseUrl:string,coverage:string,operation:()=>Promise<{records:TrafficRecord[];generatedAt:string|null}>,refreshSeconds=30):Promise<TrafficFeed>{
-  const cached=db.cached('traffic:'+key) as TrafficFeed|null;if(cached)return {...cached,cached:true};
-  const failed=failures.get(key);if(failed&&failed.until>Date.now())return failed.feed;
+  const cacheKey='traffic:'+key;
+  const retainAircraft=provider==='adsb.lol';
+  const cached=db.cached(cacheKey) as TrafficFeed|null;
+  const capturedAt=cached?.retrievedAt;
+  if(cached&&capturedAt&&recent(capturedAt,refreshSeconds*1000))return {...cached,cached:true};
+  function withLastAircraftSnapshot(feed:TrafficFeed):TrafficFeed {
+   if(!retainAircraft||!cached||!capturedAt||!recent(capturedAt,AIRCRAFT_SNAPSHOT_MAX_AGE_MS))return feed;
+   const records=cached.records.filter(record=>recent(record.observedAt,AIRCRAFT_SNAPSHOT_MAX_AGE_MS));
+   return records.length ? {...feed,lastAircraftSnapshot:{capturedAt,records}} : feed;
+  }
+  const failed=failures.get(key);
+  if(failed&&failed.until>Date.now())return withLastAircraftSnapshot(failed.feed);
   const running=pending.get(key);if(running)return running;
-  const promise=(async()=>{try{const value=await operation();const feed:TrafficFeed={...value,status:'OK',provider,sourceUrl,licenseUrl,coverage,retrievedAt:new Date().toISOString(),cached:false,refreshSeconds};db.cache('traffic:'+key,feed,refreshSeconds);return feed;}catch(error){const feed:TrafficFeed={status:'OFFLINE',provider,sourceUrl,licenseUrl,coverage,retrievedAt:null,generatedAt:null,records:[],cached:false,refreshSeconds,error:error instanceof Error?error.message:'Provider unavailable'};const retryAt=error instanceof SourceResponseError?error.retryAt:0;failures.set(key,{until:Math.max(Date.now()+60000,retryAt),feed});return feed;}finally{pending.delete(key);}})();pending.set(key,promise);return promise;
+  const promise=(async()=>{
+   try {
+    const value=await operation();
+    const feed:TrafficFeed={...value,status:'OK',provider,sourceUrl,licenseUrl,coverage,retrievedAt:new Date().toISOString(),cached:false,refreshSeconds};
+    db.cache(cacheKey,feed,retainAircraft?AIRCRAFT_SNAPSHOT_MAX_AGE_MS/1000:refreshSeconds);
+    failures.delete(key);
+    return feed;
+   }catch(error){
+    const feed:TrafficFeed={status:'OFFLINE',provider,sourceUrl,licenseUrl,coverage,retrievedAt:null,generatedAt:null,records:[],cached:false,refreshSeconds,error:error instanceof Error?error.message:'Provider unavailable'};
+    const retryAt=error instanceof SourceResponseError?error.retryAt:0;
+    failures.set(key,{until:Math.max(Date.now()+60000,retryAt),feed});
+    return withLastAircraftSnapshot(feed);
+   }finally{pending.delete(key);}
+  })();
+  pending.set(key,promise);
+  return promise;
  }
  function aviation(lat:number,lon:number,radius=100){
   const sourceUrl=`https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${radius}`;

@@ -15,6 +15,39 @@ test('AIS uses timestampExternal rather than UTC-second field and excludes senti
  try{const feed=await source.maritime(60,25);assert.equal(feed.records.length,1);const ship=feed.records[0];assert.equal(ship.observedAt,new Date(now).toISOString());assert.equal(ship.speedKnots,null);assert.equal(ship.heading,null);assert.equal(ship.type,'Cargo');assert.match(feed.coverage,/not worldwide/);}finally{db.close();}
 });
 test('traffic outages are isolated and repeated requests enter cooldown',async()=>{const db=openDatabase(':memory:');let calls=0;const source=createTrafficProviders(db,async()=>{calls++;return new Response('Rate limited',{status:429});});try{const result=await source.aviation(0,0);assert.equal(result.status,'OFFLINE');assert.equal(result.records.length,0);assert.equal(result.retrievedAt,null);await source.aviation(0,0);assert.equal(calls,1);}finally{db.close();}});
+test('aircraft timeouts preserve a bounded historical snapshot for the exact search',async({mock})=>{
+ const now=Date.now();
+ mock.timers.enable({apis:['Date'],now});
+ const db=openDatabase(':memory:');
+ let available=true;
+ const aircraft={hex:'abcdef',flight:'BAW123',lat:51.47,lon:-.45,seen_pos:0,alt_baro:9000};
+ const source=createTrafficProviders(db,async()=>{
+  if(!available)throw new DOMException('Source request timed out','TimeoutError');
+  return Response.json({now:Date.now(),ac:[aircraft]});
+ });
+ try{
+  const first=await source.aviation(51.47,-.45,100);
+  assert.equal(first.records.length,1);
+  available=false;
+  mock.timers.setTime(now+31_000);
+  const degraded=await source.aviation(51.47,-.45,100);
+  assert.equal(degraded.status,'OFFLINE');
+  assert.deepEqual(degraded.records,[]);
+  assert.equal(degraded.retrievedAt,null);
+  assert.deepEqual(degraded.lastAircraftSnapshot,{capturedAt:first.retrievedAt,records:first.records});
+  assert.deepEqual((await source.aviation(51.47,-.45,100)).lastAircraftSnapshot,degraded.lastAircraftSnapshot);
+  assert.equal((await source.aviation(51.47,-.45,50)).lastAircraftSnapshot,undefined);
+  available=true;
+  mock.timers.setTime(now+92_000);
+  const recovered=await source.aviation(51.47,-.45,100);
+  assert.equal(recovered.status,'OK');
+  assert.equal(recovered.lastAircraftSnapshot,undefined);
+  assert.notEqual(recovered.records[0].observedAt,first.records[0].observedAt);
+  available=false;
+  mock.timers.setTime(now+692_001);
+  assert.equal((await source.aviation(51.47,-.45,100)).lastAircraftSnapshot,undefined);
+ }finally{db.close();}
+});
 test('world aviation samples documented search circles, deduplicates aircraft and reports failed areas',async()=>{
  const db=openDatabase(':memory:');const calls:string[]=[];const now=Date.now();
  const source=createTrafficProviders(db,async input=>{

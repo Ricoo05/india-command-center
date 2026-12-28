@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plane, Ship, RefreshCw, ExternalLink } from 'lucide-react';
 import type { Location } from '../../shared/model';
-import type { TrafficFeed, TrafficKind, TrafficRecord } from '../../shared/tracking';
+import { AIRCRAFT_SNAPSHOT_MAX_AGE_MS, type TrafficFeed, type TrafficKind, type TrafficRecord } from '../../shared/tracking';
 import type { useWorldAviation } from './useWorldAviation';
 import { EmptyState } from './Chrome';
 import { AircraftPreview } from './AircraftPreview';
@@ -26,6 +26,9 @@ type ExplorerProps = {
 };
 
 const utcTime = (time: string) => new Date(time).toLocaleTimeString('en-GB',{timeZone:'UTC'})+' UTC';
+function matchesFilter(record:TrafficRecord,airline:AirlineSelection['code'],term:string){
+  return (!airline||airlineCode(record)===airline)&&(record.name+' '+record.type).toLowerCase().includes(term);
+}
 
 export function TrafficExplorer({kind,location,onExplore,onSelect,onRecords,world,hiddenAircraft,layerVisible,onToggleLayer,now,airline,scope,onScopeChange,openConnections}:ExplorerProps){
   const aircraft=kind==='aircraft';
@@ -69,8 +72,12 @@ export function TrafficExplorer({kind,location,onExplore,onSelect,onRecords,worl
   const issue=(globe?world.error:error)||feed?.error;
   const term=query.trim().toLowerCase();
   const currentReports=(feed?.records??[]).filter(record=>now-Date.parse(record.observedAt)<(aircraft?120000:300000));
-  const records=currentReports.filter(record=>(!aircraft||!airline.code||airlineCode(record)===airline.code)&&
-    (record.name+' '+record.type).toLowerCase().includes(term));
+  const records=currentReports.filter(record=>matchesFilter(record,aircraft?airline.code:'',term));
+  const snapshot=aircraft&&!globe&&feed?.status==='OFFLINE'?feed.lastAircraftSnapshot:undefined;
+  const lastReports=(snapshot?.records??[]).filter(record=>now-Date.parse(record.observedAt)<AIRCRAFT_SNAPSHOT_MAX_AGE_MS
+    &&matchesFilter(record,airline.code,term));
+  const showingSnapshot=!!snapshot&&lastReports.length>0;
+  const displayRecords=showingSnapshot?lastReports:records;
   const quickLocations=aircraft?[
     {name:'London Heathrow area',lat:51.47,lon:-.45,label:'Explore Heathrow airspace'},
     {name:'Bengaluru, India',lat:13.2,lon:77.71,label:'Explore Bengaluru airspace'},
@@ -118,13 +125,14 @@ export function TrafficExplorer({kind,location,onExplore,onSelect,onRecords,worl
       {feed?.retrievedAt&&<small>Retrieved {utcTime(feed.retrievedAt)}</small>}
     </div>
     {issue&&<p className="source-note">{issue}</p>}
-    {busy&&!feed?<div className="loading-state">Connecting to provider…</div>:!records.length?
-      <EmptyState title={globe&&!layerVisible?'Traffic layer is hidden':'No matching recent reports'}>{globe?aircraft?'Check the layer or search nearby airspace.':'Check vessel sources and filters. Receiver coverage varies by area.':'Try a different location, radius or filter.'}</EmptyState>:
-      <div className="traffic-records">{records.slice(0,limit).map(record=><button className="traffic-record" key={record.id} onClick={()=>onSelect(record)}>
+    {showingSnapshot&&<p className="traffic-snapshot-note" role="note">Showing the last aircraft snapshot for this search, captured {utcTime(snapshot.capturedAt)}. These positions are historical and are hidden from the live map.</p>}
+    {busy&&!feed?<div className="loading-state">Connecting to provider…</div>:!displayRecords.length?
+      <EmptyState title={aircraft&&(feed?.status==='OFFLINE'||(!feed&&issue))?'Aircraft reports unavailable':globe&&!layerVisible?'Traffic layer is hidden':'No matching recent reports'}>{aircraft&&(feed?.status==='OFFLINE'||(!feed&&issue))?'The globe and news desk are still available. Refresh this search to check the source again.':globe?aircraft?'Check the layer or search nearby airspace.':'Check vessel sources and filters. Receiver coverage varies by area.':'Try a different location, radius or filter.'}</EmptyState>:
+      <div className="traffic-records">{displayRecords.slice(0,limit).map(record=><button className="traffic-record" key={record.id} onClick={()=>onSelect(record)}>
         {aircraft?<Plane size={17}/>:<Ship size={17}/>}
         <span><strong>{record.name}</strong><small>{record.type} · {record.speedKnots===null?'Speed unknown':record.speedKnots.toFixed(1)+' knots'}</small>
-          <small>{utcTime(record.observedAt)}{hiddenAircraft.has(record.id)?' · Hidden on map':''}</small></span>
-      </button>)}{records.length>limit&&<button className="secondary-action" onClick={()=>setLimit(old=>old+45)}>Show more reports</button>}</div>}
+          <small>{utcTime(record.observedAt)}{showingSnapshot?' · Historical':hiddenAircraft.has(record.id)?' · Hidden on map':''}</small></span>
+      </button>)}{displayRecords.length>limit&&<button className="secondary-action" onClick={()=>setLimit(old=>old+45)}>Show more reports</button>}</div>}
     {feed&&!feed.sources&&<footer><a href={feed.sourceUrl} target="_blank" rel="noreferrer">{feed.provider} <ExternalLink size={11}/></a><br/>
       <a href={feed.licenseUrl} target="_blank" rel="noreferrer">{aircraft?'ODbL 1.0 attribution':feed.provider==='AISStream'?'Provider documentation':'CC BY 4.0 attribution'}</a> · Reported positions
     </footer>}
