@@ -513,12 +513,11 @@ The target is marked incomplete until every check passes, and the server refuses
 
 Afterwards, the named admin signs in, removes any access that should be gone, turns accounts on one at a time, and compares one approved export's `contentSha256` with a copy saved earlier.
 
-**Proposed schedule, for the owner to decide**
+**Schedule**
 
-- Back up at the end of each pilot day, before any upgrade, and right after removing anyone's access.
-- Keep the last 14 backups on a different drive from the live data.
-- Target: lose at most one working day, and be running again within one hour. The rehearsal will measure the real time.
-- Nothing is deleted until the owner approves a rule for it.
+- The owner approved [values for the rehearsal](agency-deployment.md#approved-for-the-rehearsal). An agency sets its own.
+- Also back up right after removing anyone's access, so a restore does not bring it back.
+- Proposed target: be running again within one hour.
 
 ## Hosted pilot
 
