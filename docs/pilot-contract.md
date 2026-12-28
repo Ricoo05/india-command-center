@@ -197,7 +197,7 @@ Set-Cookie: ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; S
 
 **Caching.** Every `/api/pilot` reply, including errors and downloads, has `Cache-Control: no-store`. The page must also clear case content from the screen on sign-out, on 401 and when the session ends, and never save it in browser storage.
 
-**Noticing the end.** `GET /api/pilot/session` does not extend the session, so the page can ask it at `idleExpiresAt`, after other requests (which do extend it), and when a hidden tab comes back. The server's answer decides. If `idleExpiresAt` has passed and the server does not answer, the page clears the case.
+**Noticing the end.** `GET /api/pilot/session` does not extend the session. The page checks after activity, when a hidden tab returns and at the earlier of `idleExpiresAt` and `expiresAt`. At that deadline the page hides the case even if a check is still running. Only a fresh check started after the deadline can show the case again, and only for the same account with both deadlines still ahead. If the server cannot confirm the session, the page clears the case.
 
 **Unsaved text.** After a 401, the page may keep what the person was typing, in memory only. Key it by `person.id` and case `id`, and keep the `version` it was based on. Give it back only when the same person signs in again. If the version has moved on, treat it as a conflict. Drop it when someone else signs in or the person signs out.
 

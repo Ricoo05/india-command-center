@@ -415,14 +415,17 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
     const IDLE = 30 * 60_000;
     if (state.clock && state.signedInAs && state.clock.now >= state.clock.used + IDLE) state.signedInAs = null;
     if (state.clock && !(p === '/api/pilot/session' && method === 'GET')) state.clock.used = state.clock.now;
-    const idleExpiresAt = () => state.clock ? new Date(state.clock.used + IDLE).toISOString() : '2026-12-28T12:30:00.000Z';
+    const deadlines = {
+      idleExpiresAt: new Date((state.clock?.used ?? Date.now()) + IDLE).toISOString(),
+      expiresAt: new Date((state.clock ? START : Date.now()) + 8 * 60 * MINUTE).toISOString(),
+    };
 
     if (p === '/api/pilot/session' && method === 'GET') {
       state.sessionChecks = (state.sessionChecks || 0) + 1;
       const held = state.heldSessionGets?.shift();
       if (held) {
         const answer = state.signedInAs
-          ? { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false, idleExpiresAt: idleExpiresAt(), expiresAt: '2026-12-28T18:00:00.000Z' }
+          ? { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false, ...deadlines }
           : { contract: 'pilot-1', signedIn: false };
         await held.wait();
         sendJson(res, 200, answer);
@@ -441,8 +444,7 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
         signedIn: true,
         person: state.signedInAs,
         mustChangePassword: state.mustChangePassword,
-        idleExpiresAt: idleExpiresAt(),
-        expiresAt: '2026-12-28T18:00:00.000Z',
+        ...deadlines,
       });
       return;
     }
@@ -460,8 +462,7 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
         signedIn: true,
         person,
         mustChangePassword: state.mustChangePassword,
-        idleExpiresAt: idleExpiresAt(),
-        expiresAt: '2026-12-28T18:00:00.000Z',
+        ...deadlines,
       });
       return;
     }
@@ -489,7 +490,7 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
 
     if (p === '/api/pilot/password' && method === 'POST') {
       state.mustChangePassword = false;
-      sendJson(res, 200, { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false });
+      sendJson(res, 200, { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false, ...deadlines });
       return;
     }
 
@@ -1607,6 +1608,49 @@ test('a background tab shows nothing when it comes back after the session ended'
     await expect(page.locator('dialog')).toHaveCount(0);
   });
 });
+
+for (const extended of [false, true]) {
+  const outcome = extended ? 'another tab extended the session' : 'the session expired';
+  test(`a stale signed-in reply cannot uncover the case when ${outcome}`, async ({ page }) => {
+    await withClock(page, async state => {
+      await page.clock.pauseAt(START + 10_000);
+      const stale = createGate();
+      const fresh = createGate();
+      const deadline = START + 30 * MINUTE;
+      const judgment = page.locator('#pilot-brief-judgment');
+      state.clock!.now = deadline - 1000;
+      await page.clock.setSystemTime(state.clock!.now);
+      state.heldSessionGets = [stale, fresh];
+      try {
+        await setHidden(page, false);
+        await stale.entered;
+        if (extended) state.clock!.used = deadline - 500;
+        state.clock!.now = deadline + 1000;
+        if (extended) {
+          // The visible tab must cover itself even with a check already in flight.
+          await page.clock.runFor(2000);
+        } else {
+          await setHidden(page, true);
+          await page.clock.setSystemTime(state.clock!.now);
+          await setHidden(page, false);
+        }
+        await expect(judgment).toBeHidden();
+        const reply = page.waitForResponse(response => response.url().endsWith('/api/pilot/session'));
+        stale.release();
+        expect(await (await reply).json()).toMatchObject({ signedIn: true, idleExpiresAt: new Date(deadline).toISOString() });
+        await page.clock.runFor(1000);
+        await fresh.entered;
+        await expect(judgment).toBeHidden();
+        fresh.release();
+        if (extended) await expect(judgment).toBeVisible();
+        else await expectCleared(page);
+      } finally {
+        stale.release();
+        fresh.release();
+      }
+    });
+  });
+}
 
 test('ordinary activity moves the shown deadline, and the case stays open until the new one', async ({ page }) => {
   await withClock(page, async (state, pass) => {

@@ -360,14 +360,10 @@ async function pilotRequest(path, options) {
   return res;
 }
 
-function sessionDeadline() {
-  const times = [app.session?.idleExpiresAt, app.session?.expiresAt].map(value => Date.parse(value)).filter(Number.isFinite);
-  return times.length ? Math.min(...times) : Infinity;
-}
-
-/** True once the last known deadline has passed. If the clocks disagree, only the server's answer counts. */
-function deadlinePassed() {
-  return Boolean(app.session?.clockAgrees) && Date.now() >= sessionDeadline();
+function sessionDeadline(session) {
+  const deadline = Math.min(Date.parse(session.idleExpiresAt), Date.parse(session.expiresAt));
+  // A missing or malformed deadline cannot authorize showing a case.
+  return Number.isFinite(deadline) ? deadline : 0;
 }
 
 function scheduleSessionCheck(delay) {
@@ -383,13 +379,17 @@ function scheduleSessionCheck(delay) {
 }
 
 function startSessionWatch() {
-  if (!app.session) return;
+  if (!app.session) return false;
+  const left = sessionDeadline(app.session) - Date.now();
+  if (left <= 0) {
+    endSessionHere('Session ended', 'Your session has ended. Sign in again.');
+    return false;
+  }
   watch.paused = false;
-  app.session.clockAgrees = Date.now() < sessionDeadline();
   clearTimeout(watch.timer);
   watch.timer = null;
-  const left = sessionDeadline() - Date.now();
-  scheduleSessionCheck(left > 0 ? Math.min(left, SESSION_CHECK_MS) : SESSION_CHECK_MS);
+  scheduleSessionCheck(Math.min(left, SESSION_CHECK_MS));
+  return true;
 }
 
 /**
@@ -422,14 +422,17 @@ function coverScreen(on) {
 
 function checkSession() {
   if (!app.session || watch.paused) return Promise.resolve();
-  if (deadlinePassed()) coverScreen(true);
+  // Keep the deadline armed even when a poll is still awaiting its response.
+  clearTimeout(watch.timer);
+  watch.timer = null;
+  const left = sessionDeadline(app.session) - Date.now();
+  if (left <= 0) coverScreen(true);
+  else scheduleSessionCheck(left);
   if (watch.running) {
     watch.again = true;
     return watch.running.done;
   }
-  clearTimeout(watch.timer);
-  watch.timer = null;
-  const running = { abort: new AbortController() };
+  const running = { abort: new AbortController(), startedBeforeDeadline: left > 0 };
   running.done = askAboutSession(running);
   watch.running = running;
   return running.done;
@@ -443,13 +446,15 @@ async function askAboutSession(running) {
   watch.again = false;
   // Signed out, signed in again or changed the password meanwhile: this answer is about an older session.
   if (running.abort.signal.aborted || app.session !== session || app.sessionEpoch !== sessionEpoch) {
-    coverScreen(false);
     return;
   }
   if (res.ok && res.data?.signedIn === true && res.data.person?.id === session.person.id) {
-    session.idleExpiresAt = res.data.idleExpiresAt || null;
-    session.expiresAt = res.data.expiresAt || null;
-    startSessionWatch();
+    // A reply sampled before expiry may arrive after it. Keep the case covered
+    // while a new request checks whether another tab extended the session.
+    if (running.startedBeforeDeadline && Date.now() >= sessionDeadline(session)) return checkSession();
+    session.idleExpiresAt = res.data.idleExpiresAt;
+    session.expiresAt = res.data.expiresAt;
+    if (!startSessionWatch()) return;
     const shown = document.getElementById('pilot-idle-expiry');
     if (shown) shown.textContent = idleExpiryText();
   } else if (res.ok && res.data?.signedIn === true) {
@@ -457,11 +462,11 @@ async function askAboutSession(running) {
     endSessionHere('Signed in elsewhere', 'Another account signed in from this browser, so this session ended.', { keepText: false });
   } else if (res.ok && res.data?.signedIn === false) {
     endSessionHere('Session ended', 'Your session has ended. Sign in again.');
-  } else if (deadlinePassed()) {
+  } else if (Date.now() >= sessionDeadline(session)) {
     // No answer, and the last one said the session would be over by now.
     endSessionHere('Session could not be confirmed', 'The idle time ran out and the pilot server did not confirm your session. Sign in again.');
   } else {
-    startSessionWatch();
+    if (!startSessionWatch()) return;
   }
   coverScreen(false);
   if (again) scheduleSessionCheck(AFTER_ACTIVITY_MS);
@@ -502,7 +507,7 @@ function handleCommonErrors(res, ctx = null) {
     closeActiveDialogs();
     if (app.session) app.session.mustChangePassword = true;
     app.mode = 'must_change_password';
-    startSessionWatch();
+    if (!startSessionWatch()) return true;
     setNotice('warn', 'Password change required', res.error?.message || 'Change your temporary password before continuing.');
     render({ focusId: 'pilot-cur-pw' });
     return true;
@@ -582,6 +587,7 @@ async function bootstrap() {
     return;
   }
   applySignedInSession(res.data);
+  if (!app.session) return;
   if (!app.session.mustChangePassword) {
     await loadCases();
   }
@@ -599,7 +605,7 @@ function applySignedInSession(data) {
     idleExpiresAt: data.idleExpiresAt || null,
     expiresAt: data.expiresAt || null,
   };
-  startSessionWatch();
+  if (!startSessionWatch()) return;
   if (app.session.mustChangePassword) {
     app.mode = 'must_change_password';
     return;
@@ -643,13 +649,14 @@ async function handleSignIn(username, password, formErrorEl, submitBtn) {
   }
   app.notice = null;
   applySignedInSession(res.data);
+  if (!app.session) return;
   if (!app.session.mustChangePassword) {
     announce(`Signed in as ${app.session.person.name} (${roleLabel(app.session.person.role)}).`);
     await loadCases();
   } else {
     announce('Signed in. You must change your temporary password before continuing.');
   }
-  render({ focusId: app.session.mustChangePassword ? 'pilot-cur-pw' : 'pilot-main' });
+  if (app.session) render({ focusId: app.session.mustChangePassword ? 'pilot-cur-pw' : 'pilot-main' });
 }
 
 async function handleChangePassword(currentPassword, newPassword, confirmPassword, errorEl, submitBtn) {
@@ -675,7 +682,7 @@ async function handleChangePassword(currentPassword, newPassword, confirmPasswor
   if (!isSameSessionAnyMode(ctx)) return;
   if (!res.ok) {
     if (handleCommonErrors(res, ctx)) return;
-    startSessionWatch();
+    if (!startSessionWatch()) return;
     errorEl.textContent = res.error?.message || 'Could not change password.';
     announce(errorEl.textContent, { urgent: true });
     return;
@@ -687,7 +694,7 @@ async function handleChangePassword(currentPassword, newPassword, confirmPasswor
     idleExpiresAt: res.data.idleExpiresAt || null,
     expiresAt: res.data.expiresAt || null,
   };
-  startSessionWatch();
+  if (!startSessionWatch()) return;
   app.mode = 'app';
   closeActiveDialogs();
   setNotice('ok', 'Password updated', 'Your password was changed and other sessions were signed out.');
