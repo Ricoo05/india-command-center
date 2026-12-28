@@ -3,7 +3,6 @@ allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - openai@7.48.0
-  - ws@8.22.2
 overrides:
   playwright: https://registry.npmjs.org/playwright/-/playwright-1.64.1.tgz
   playwright-core: https://registry.npmjs.org/playwright-core/-/playwright-core-1.64.1.tgz
