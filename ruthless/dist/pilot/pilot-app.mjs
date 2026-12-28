@@ -68,7 +68,7 @@ const app = {
   outdatedDraft: null, // saved draft entry whose version !== openCase.version
   restoredFromSession: false,
   // Review draft state
-  reviewDraft: { decision: 'approve', feedback: '', sourcesConsidered: false },
+  reviewDraft: { decision: '', feedback: '', sourcesConsidered: false },
   reviewError: null,
   // Reopen draft state
   reopenReason: '',
@@ -137,7 +137,7 @@ function clearCaseMemory() {
   app.conflict = null;
   app.outdatedDraft = null;
   app.restoredFromSession = false;
-  app.reviewDraft = { decision: 'approve', feedback: '', sourcesConsidered: false };
+  app.reviewDraft = { decision: '', feedback: '', sourcesConsidered: false };
   app.reviewError = null;
   app.reopenReason = '';
   app.reopenError = null;
@@ -458,7 +458,7 @@ async function openCaseById(caseId, { preserveConflict = false, keepTab = false 
     app.draftBrief = nextCase.brief ? normalizeBrief(nextCase.brief) : null;
     app.briefDirty = false;
     app.briefFieldErrors = {};
-    app.reviewDraft = { decision: 'approve', feedback: '', sourcesConsidered: false };
+    app.reviewDraft = { decision: '', feedback: '', sourcesConsidered: false };
     app.reviewError = null;
     app.reopenReason = '';
     app.reopenError = null;
@@ -504,7 +504,9 @@ function restoreOrFlagSavedDrafts(caseObj) {
   if (savedReview) {
     if (savedReview.version === caseObj.version && hasAction(caseObj, 'review')) {
       app.reviewDraft = {
-        decision: savedReview.payload.decision || 'approve',
+        decision: savedReview.payload.decision === 'approve' || savedReview.payload.decision === 'request_changes'
+          ? savedReview.payload.decision
+          : '',
         feedback: savedReview.payload.feedback || '',
         sourcesConsidered: false,
       };
@@ -618,6 +620,9 @@ function captureConflict(res, source) {
 }
 
 function updateOpenCaseFromReply(caseObj, { keepBrief = false } = {}) {
+  if (!caseObj || typeof caseObj !== 'object' || !caseObj.id) {
+    return false;
+  }
   app.openCase = caseObj;
   app.conflict = null;
   app.outdatedDraft = null;
@@ -652,6 +657,31 @@ function updateOpenCaseFromReply(caseObj, { keepBrief = false } = {}) {
       members: caseObj.members,
     };
   }
+  return true;
+}
+
+async function applyMemberChange(c, res, successTitle, successMessage) {
+  const nextVersion = typeof res.data?.version === 'string' && res.data.version ? res.data.version : c.version;
+  const nextMembers = Array.isArray(res.data?.members) ? res.data.members : c.members;
+  const merged = { ...c, version: nextVersion, members: nextMembers };
+  updateOpenCaseFromReply(merged);
+  setNotice('ok', successTitle, successMessage);
+  render({ focusId: 'pilot-member-add-select' });
+
+  // Reload the case so the Updated line reflects the server's new timestamp, actor, and action.
+  const refetch = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(c.id)}`);
+  if (!refetch.ok) {
+    if (handleCommonErrors(refetch)) return;
+    setNotice('ok', successTitle, `${successMessage} Case details could not be refreshed yet.`);
+    render({ focusId: 'pilot-member-add-select' });
+    return;
+  }
+  if (refetch.data?.case) {
+    updateOpenCaseFromReply(refetch.data.case);
+  }
+  const activeMembers = new Set((app.openCase?.members || []).map(m => m.id));
+  const hasEligible = app.people.some(p => p.role !== 'admin' && p.active && !activeMembers.has(p.id));
+  render({ focusId: hasEligible ? 'pilot-member-add-select' : 'pilot-back-queue' });
 }
 
 async function saveBrief() {
@@ -758,6 +788,12 @@ async function submitReview() {
     render();
     return;
   }
+  if (app.reviewDraft.decision !== 'approve' && app.reviewDraft.decision !== 'request_changes') {
+    app.reviewError = 'Choose whether to approve this revision or request changes before submitting.';
+    announce(app.reviewError, { urgent: true });
+    render();
+    return;
+  }
   if (!app.reviewDraft.sourcesConsidered) {
     app.reviewError = 'Confirm that you checked the sources before submitting a review decision.';
     announce(app.reviewError, { urgent: true });
@@ -796,7 +832,7 @@ async function submitReview() {
     return;
   }
   const decision = app.reviewDraft.decision;
-  app.reviewDraft = { decision: 'approve', feedback: '', sourcesConsidered: false };
+  app.reviewDraft = { decision: '', feedback: '', sourcesConsidered: false };
   updateOpenCaseFromReply(res.data.case);
   setNotice(
     'ok',
@@ -841,7 +877,6 @@ async function reloadAfterConflict({ keepUnsavedBrief = false } = {}) {
   if (!app.openCase) return;
   const savedBrief = keepUnsavedBrief ? deepClone(app.draftBrief) : null;
   const savedReviewText = app.conflict?.source === 'review' ? app.reviewDraft.feedback : '';
-  const savedReviewDecision = app.conflict?.source === 'review' ? app.reviewDraft.decision : 'approve';
   const prevConflict = app.conflict;
 
   const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}`);
@@ -868,7 +903,7 @@ async function reloadAfterConflict({ keepUnsavedBrief = false } = {}) {
   if (prevConflict?.source === 'review') {
     // Contract rule: reviewer must confirm sources and decide again after reloading.
     app.reviewDraft = {
-      decision: savedReviewDecision,
+      decision: '',
       feedback: savedReviewText,
       sourcesConsidered: false,
     };
@@ -2874,11 +2909,10 @@ function renderAdminCaseAccess(c) {
                     type: 'button',
                     className: 'pilot-btn-danger',
                     onClick: async () => {
+                      errEl.textContent = '';
                       const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(c.id)}/members/${encodeURIComponent(m.id)}`, { method: 'DELETE', body: {} });
                       if (!res.ok) { if (handleCommonErrors(res)) return; errEl.textContent = res.error?.message || 'Could not remove access.'; return; }
-                      updateOpenCaseFromReply(res.data.case);
-                      setNotice('ok', 'Access removed', `Removed ${m.name} from this case.`);
-                      render();
+                      await applyMemberChange(c, res, 'Access removed', `Removed ${m.name} from this case.`);
                     },
                   }, 'Remove access')
                 )
@@ -2894,11 +2928,12 @@ function renderAdminCaseAccess(c) {
               type: 'button',
               className: 'primary',
               onClick: async () => {
+                errEl.textContent = '';
+                const selectedPerson = eligiblePeople.find(p => p.id === addSelect.value);
                 const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(c.id)}/members/${encodeURIComponent(addSelect.value)}`, { method: 'PUT', body: {} });
                 if (!res.ok) { if (handleCommonErrors(res)) return; errEl.textContent = res.error?.message || 'Could not grant access.'; return; }
-                updateOpenCaseFromReply(res.data.case);
-                setNotice('ok', 'Access granted', 'Updated case members and incremented case version.');
-                render();
+                const who = selectedPerson ? selectedPerson.name : 'Selected user';
+                await applyMemberChange(c, res, 'Access granted', `Granted ${who} access to this case.`);
               },
             }, 'Grant access')
           )

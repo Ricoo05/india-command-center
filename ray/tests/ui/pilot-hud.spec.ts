@@ -118,6 +118,7 @@ interface MockServerState {
   nextSaveStatus: number | null;
   nextSaveError: Record<string, unknown> | null;
   nextReviewError: Record<string, unknown> | null;
+  nextMembersError: { status: number; body: Record<string, unknown> } | null;
   nextCaseGetError: { status: number; body: Record<string, unknown> } | null;
   rayUnavailable: boolean;
   rayIntakeError: { status: number; body: Record<string, unknown> } | null;
@@ -233,6 +234,7 @@ function makeInitialState(): MockServerState {
     nextSaveStatus: null,
     nextSaveError: null,
     nextReviewError: null,
+    nextMembersError: null,
     nextCaseGetError: null,
     rayUnavailable: false,
     rayIntakeError: null,
@@ -613,6 +615,53 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
       return;
     }
 
+    const memberMatch = /^\/api\/pilot\/cases\/([^/]+)\/members\/([^/]+)$/.exec(p);
+    if (memberMatch && (method === 'PUT' || method === 'DELETE')) {
+      if (state.signedInAs.role !== 'admin') {
+        sendJson(res, 403, { error: 'forbidden', message: 'Admin access required.' });
+        return;
+      }
+      if (state.nextMembersError) {
+        const err = state.nextMembersError;
+        state.nextMembersError = null;
+        sendJson(res, err.status, err.body);
+        return;
+      }
+      const c = state.cases[memberMatch[1]];
+      if (!c) {
+        sendJson(res, 404, { error: 'case_not_found', message: 'Case not found.' });
+        return;
+      }
+      const personId = memberMatch[2];
+      const target = state.people.find(x => x.id === personId);
+      if (!target) {
+        sendJson(res, 404, { error: 'person_not_found', message: 'Person not found.' });
+        return;
+      }
+      const curNum = Number(c.version.split('-')[0]) || 1;
+      if (method === 'PUT') {
+        if (!c.members.some(m => m.id === target.id)) {
+          c.members = [...c.members, { id: target.id, name: target.name, role: target.role }];
+          c.version = `${curNum + 1}-9c41d7e2`;
+          c.lastChange = 'member.added';
+          c.updatedAt = '2026-12-28T10:18:00.000Z';
+          c.updatedBy = { id: state.signedInAs.id, name: state.signedInAs.name };
+        }
+      } else {
+        const nextMembers = c.members.filter(m => m.id !== target.id);
+        if (nextMembers.length !== c.members.length) {
+          c.members = nextMembers;
+          c.version = `${curNum + 1}-9c41d7e2`;
+          c.lastChange = 'member.removed';
+          c.updatedAt = '2026-12-28T10:19:00.000Z';
+          c.updatedBy = { id: state.signedInAs.id, name: state.signedInAs.name };
+        }
+      }
+      // Exact contract shape for members.add and members.remove (no `case` property)
+      sendJson(res, 200, { version: c.version, members: c.members }, { ETag: `"${c.version}"` });
+      return;
+    }
+
     if (p === '/api/pilot/people' && method === 'GET') {
       sendJson(res, 200, { people: state.people });
       return;
@@ -676,13 +725,21 @@ test('pilot end-to-end keyboard flow, CSP, approval, and export', async ({ page 
     await page.getByRole('button', { name: 'Send for review' }).click();
     await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Sent for review/ })).toBeVisible();
 
-    // Reviewer approves exact revision
+    // Reviewer decision starts unselected and requires choosing one before approving
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signInUi(page, 'ravi');
     await page.getByRole('button', { name: 'Open case' }).click();
+    const approveRadio = page.locator('input[name="pilot-decision"][value="approve"]');
+    const changesRadio = page.locator('input[name="pilot-decision"][value="request_changes"]');
+    await expect(approveRadio).not.toBeChecked();
+    await expect(changesRadio).not.toBeChecked();
     const sourcesCheck = page.locator('#pilot-review-sources');
     await expect(sourcesCheck).not.toBeChecked();
     await sourcesCheck.check();
+    await page.getByRole('button', { name: 'Submit review decision' }).click();
+    await expect(page.locator('#pilot-main .pilot-field-error')).toContainText(/choose/i);
+    expect(state.lastReviewBody).toBeNull();
+    await approveRadio.check();
     await page.getByRole('button', { name: 'Submit review decision' }).click();
     await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Revision approved/ })).toBeVisible();
     expect(state.lastReviewBody?.sourcesConsidered).toBe(true);
@@ -760,12 +817,15 @@ test('conflicts, 503 ray unavailable, 409 not_approved export, and responsive vi
       message: 'The case changed after you opened it. Nothing was saved.',
       current: { version: '7-9c41d7e2', revision: 4, state: 'in_review', submissionId: 'sub-51d0c7', updatedAt: '2026-12-28T10:18:00.000Z', updatedBy: PEOPLE.meera, lastChange: 'member.added' },
     };
+    await page.locator('input[name="pilot-decision"][value="approve"]').check();
     await page.locator('#pilot-review-feedback').fill('Keep this note during conflict');
     await page.locator('#pilot-review-sources').check();
     await page.getByRole('button', { name: 'Submit review decision' }).click();
     await expect(page.locator('#pilot-conflict-banner')).toContainText('Case access changed');
     await expect(page.locator('#pilot-review-feedback')).toHaveValue('Keep this note during conflict');
     await page.getByRole('button', { name: 'Reload latest case' }).click();
+    await expect(page.locator('input[name="pilot-decision"][value="approve"]')).not.toBeChecked();
+    await expect(page.locator('input[name="pilot-decision"][value="request_changes"]')).not.toBeChecked();
     await expect(page.locator('#pilot-review-sources')).not.toBeChecked();
 
     // Export 409 not_approved offers separate working copy
@@ -809,6 +869,73 @@ test('conflicts, 503 ray unavailable, 409 not_approved export, and responsive vi
     await expect(page.getByRole('heading', { name: 'Add evidence from JSON file' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    server.close();
+  }
+});
+
+test('admin grants and removes case access without reload, updates queue, and handles errors', async ({ page }) => {
+  const state = makeInitialState();
+  // Start with only Asha assigned so Admin can grant Ravi access, then remove it.
+  state.cases['case-7f3a91c2d4e5'].members = [
+    { id: PEOPLE.asha.id, name: PEOPLE.asha.name, role: 'analyst' },
+  ];
+  const initialVersion = state.cases['case-7f3a91c2d4e5'].version;
+  const server = await startMockPilotServer(state);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+
+  try {
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, 'meera');
+    await page.getByRole('button', { name: 'Manage access' }).click();
+    await expect(page.getByText('Case access (admin view — content hidden)')).toBeVisible();
+    await expect(page.getByText('1 assigned')).toBeVisible();
+    await expect(page.getByText('All three records trace back to one fictional desk.')).toHaveCount(0);
+
+    // 403 error on Grant leaves list and count unchanged
+    state.nextMembersError = { status: 403, body: { error: 'forbidden', message: 'You cannot change access for this case.' } };
+    await page.locator('#pilot-member-add-select').selectOption(PEOPLE.ravi.id);
+    await page.getByRole('button', { name: 'Grant access' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'You cannot change access for this case.' })).toBeVisible();
+    await expect(page.getByText('1 assigned')).toBeVisible();
+    await expect(page.locator('table.pilot-table tbody tr')).toHaveCount(1);
+
+    // Grant Ravi access using exact { version, members } contract reply
+    await page.locator('#pilot-member-add-select').selectOption(PEOPLE.ravi.id);
+    await page.getByRole('button', { name: 'Grant access' }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Access granted/ })).toBeVisible();
+    await expect(page.getByText('2 assigned')).toBeVisible();
+    await expect(page.locator('table.pilot-table tbody')).toContainText(PEOPLE.ravi.name);
+    expect(state.cases['case-7f3a91c2d4e5'].version).not.toBe(initialVersion);
+    await expect(page.locator('.pilot-kv-strip')).toContainText(state.cases['case-7f3a91c2d4e5'].version);
+    await expect(page.locator('.pilot-kv-strip')).toContainText('Access granted');
+    const focusAfterGrant = await page.evaluate(() => Boolean(document.activeElement && document.activeElement !== document.body));
+    expect(focusAfterGrant).toBe(true);
+
+    // 409 error on Remove leaves list and count unchanged
+    state.nextMembersError = { status: 409, body: { error: 'version_conflict', message: 'Case changed while removing access.' } };
+    await page.locator('table.pilot-table tbody tr', { hasText: PEOPLE.ravi.name }).getByRole('button', { name: 'Remove access' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Case changed while removing access.' })).toBeVisible();
+    await expect(page.getByText('2 assigned')).toBeVisible();
+    await expect(page.locator('table.pilot-table tbody tr')).toHaveCount(2);
+
+    // Remove Ravi access without reload
+    await page.locator('table.pilot-table tbody tr', { hasText: PEOPLE.ravi.name }).getByRole('button', { name: 'Remove access' }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Access removed/ })).toBeVisible();
+    await expect(page.getByText('1 assigned')).toBeVisible();
+    await expect(page.locator('table.pilot-table tbody')).not.toContainText(PEOPLE.ravi.name);
+    await expect(page.locator('.pilot-kv-strip')).toContainText('Access removed');
+
+    // Back to queue shows updated members (only Asha, no Ravi) without full page reload
+    await page.locator('#pilot-back-queue').click();
+    await expect(page.locator('.pilot-case-row')).toContainText(PEOPLE.asha.name);
+    await expect(page.locator('.pilot-case-row')).not.toContainText(PEOPLE.ravi.name);
+
+    // Admin never sees brief, evidence, or review feedback
+    await expect(page.getByText('All three records trace back to one fictional desk.')).toHaveCount(0);
+    await expect(page.getByText('Initial fictional account')).toHaveCount(0);
+    expect(errors).toEqual([]);
   } finally {
     server.close();
   }
