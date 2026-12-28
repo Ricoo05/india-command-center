@@ -152,7 +152,9 @@ export function createApp(databasePath = 'data/omnis.sqlite', request: typeof fe
     const pilotPort=Number(process.env.RUTHLESS_PILOT_PORT);
     const port=Number(process.env.RUTHLESS_RESEARCH_PORT);
     const pilot=Number.isInteger(pilotPort)&&pilotPort>=1024&&pilotPort<=65535;
-    res.json({ruthless:pilot?`http://pilot.localhost:${pilotPort}/pilot/`:Number.isInteger(port)&&port>=1024&&port<=65535?`http://127.0.0.1:${port}/#ray`:null});
+    // The desktop app links to its own review screen and to the pilot it runs beside it.
+    const beside=Number(process.env.DESKTOP_PILOT_PORT);
+    res.json({pilot:Number.isInteger(beside)&&beside>=1024&&beside<=65535?`http://pilot.localhost:${beside}/pilot/`:null,ruthless:pilot?`http://pilot.localhost:${pilotPort}/pilot/`:Number.isInteger(port)&&port>=1024&&port<=65535?`http://127.0.0.1:${port}/#ray`:null});
   });
   app.get('/api/early-warning',(_req,res)=>res.json(earlyWarning.feed()));
   app.post('/api/early-warning/load',(_req,res)=>{earlyWarning.load();res.status(202).json(earlyWarning.feed());});

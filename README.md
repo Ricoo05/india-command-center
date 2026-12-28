@@ -46,6 +46,8 @@ npm run pilot:setup -- --admin <username> --name "<full name>"
 npm run pilot
 ```
 
+After the setup, the desktop app starts the pilot too, and **Open agency pilot** at the bottom left of Ray opens it. You only need `npm run pilot` to use the pilot by itself.
+
 It opens at http://pilot.localhost:4291/pilot/ and keeps its accounts and database apart from the desktop app. It is a rehearsal for one computer, with public material and test accounts only. It has not had an independent security or accessibility review. See [the guide](ruthless/backend/PILOT.md) and [the goals and results](docs/agency-pilot-acceptance.md).
 
 ## What it does not do

@@ -90,7 +90,8 @@ export function Workbench(){
  const [roadTraffic,setRoadTraffic]=useState(false);
  const [publicRoadTraffic,setPublicRoadTraffic]=useState(false);
  const [ruthlessUrl,setRuthlessUrl]=useState<string|null>(null);
- useEffect(()=>{void fetch('/api/command-center').then(response=>response.json()).then(value=>setRuthlessUrl(value.ruthless)).catch(()=>{/* The link stays hidden. */});},[]);
+ const [pilotUrl,setPilotUrl]=useState<string|null>(null);
+ useEffect(()=>{void fetch('/api/command-center').then(response=>response.json()).then(value=>{setRuthlessUrl(value.ruthless);setPilotUrl(value.pilot);}).catch(()=>{/* The link stays hidden. */});},[]);
  const [roadStationId,setRoadStationId]=useState<number|null>(null);
  const roadConditions=useRoadConditions(publicRoadTraffic&&mode!=='Google 3D');
  const [mapView,setMapView]=useState<MapView|null>(null);
@@ -334,6 +335,7 @@ export function Workbench(){
       <button type="button" onClick={()=>navigate('reports')}>Full Reports</button>
      </div>
      {ruthlessUrl&&<a className="hud-ruthless-link" href={ruthlessUrl} target="_blank" rel="noreferrer">Review in RUTHLESS ↗</a>}
+     {pilotUrl&&<a className="hud-ruthless-link" href={pilotUrl} target="_blank" rel="noreferrer">Open agency pilot ↗</a>}
     </section>
    </aside>
 

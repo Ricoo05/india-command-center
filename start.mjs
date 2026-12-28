@@ -1,11 +1,13 @@
 // Start Ray and RUTHLESS together. Ctrl+C stops both.
 //   node start.mjs [--no-open]
 //   node start.mjs --app    show them in their own window, and stop both when it closes
-// Set RAY_PORT or RUTHLESS_PORT to use other local ports.
+// The agency pilot starts too once "npm run pilot:setup" has been run.
+// Set RAY_PORT, RUTHLESS_PORT or RUTHLESS_PILOT_PORT to use other local ports.
 import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync, openSync} from 'node:fs';
 import {connect, createServer} from 'node:net';
 import {fileURLToPath} from 'node:url';
+import {startPilot} from './desktop/pilot.mjs';
 import {createWindow} from './desktop/window.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -14,8 +16,8 @@ const port = (name, fallback) => {
   if (!Number.isInteger(value) || value < 1024 || value > 65535) throw Error(`${name} must be a port from 1024 to 65535.`);
   return value;
 };
-const ray = port('RAY_PORT', 4173), ruthless = port('RUTHLESS_PORT', 4181);
-if (ray === ruthless) throw Error('Ray and RUTHLESS need different ports.');
+const ray = port('RAY_PORT', 4173), ruthless = port('RUTHLESS_PORT', 4181), pilotPort = port('RUTHLESS_PILOT_PORT', 4291);
+if (new Set([ray, ruthless, pilotPort]).size < 3) throw Error('Ray, RUTHLESS and the pilot need different ports.');
 const apps = [
   {name:'Ray', url:`http://127.0.0.1:${ray}/`, folder:'ray', args:['--import', 'tsx', 'server/index.ts']},
   {name:'RUTHLESS', url:`http://127.0.0.1:${ruthless}/#ray`, folder:'ruthless', args:['scripts/serve-research.mjs']},
@@ -37,12 +39,13 @@ if (appMode && process.platform === 'win32') {
 }
 
 
-let stopping = false;
+let stopping = false, pilot;
 const children = [];
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   for (const child of children) child.kill();
+  pilot?.stop();
   process.exitCode = code;
 }
 async function fail(text) {
@@ -63,13 +66,17 @@ const isFree = number => new Promise(done => {
 for (const app of apps) if (!await isFree(Number(new URL(app.url).port)))
   await fail(`${app.url} is already in use. Close that program or choose another port.`);
 
+pilot = await startPilot({port:pilotPort, ray});
+if (stopping) { pilot.stop(); process.exit(); }
+
 // Each app closes itself if this launcher disappears, for example when its window is closed.
 const follow = 'data:text/javascript,process.on("disconnect",()=>process.exit())';
 const output = appMode ? openSync(own + 'log.txt', 'w') : 'inherit';
 for (const app of apps) {
   const child = spawn(process.execPath, ['--import', follow, ...app.args], {cwd:root + app.folder, windowsHide:true,
     stdio:[appMode ? 'ignore' : 'inherit', output, output, 'ipc'],
-    env:{...process.env, PORT:String(ray), RAY_FEED_PORT:String(ray), RUTHLESS_RESEARCH_PORT:String(ruthless)}});
+    env:{...process.env, PORT:String(ray), RAY_FEED_PORT:String(ray), RUTHLESS_RESEARCH_PORT:String(ruthless),
+      RUTHLESS_PILOT_PORT:'', DESKTOP_PILOT_PORT:pilot.on ? String(pilotPort) : ''}});
   child.on('exit', () => void fail(`${app.name} stopped.${appMode ? ` The reason is in ${own}log.txt` : ''}`));
   children.push(child);
 }
@@ -82,7 +89,7 @@ for (const app of apps) {
 }
 if (!stopping) {
   ready = true;
-  console.log(`\nIndia Command Center is ready.\n  Globe and news:       ${apps[0].url}\n  Review and briefing:  ${apps[1].url}\n`);
+  console.log(`\nIndia Command Center is ready.\n  Globe and news:       ${apps[0].url}\n  Review and briefing:  ${apps[1].url}\n  Agency pilot:         ${pilot.on ? `http://pilot.localhost:${pilotPort}/pilot/` : 'off. ' + pilot.reason}\n`);
   if (appMode) {
     await view.show(apps[0].url);
     stop();

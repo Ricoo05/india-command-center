@@ -101,3 +101,9 @@ test('the Open RUTHLESS link follows the pilot when the pilot started Ray, and t
   for(const bad of ['80','99999','4291/evil','x'])assert.equal(await link(bad),null);
  }finally{names.forEach((name,index)=>{const value=before[index];if(value===undefined)delete process.env[name];else process.env[name]=value;});server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));db.close();}
 });
+
+test('the agency pilot link appears beside the RUTHLESS link only when the desktop app runs a pilot',async()=>{
+ const before=process.env.DESKTOP_PILOT_PORT,{app,db}=createApp(':memory:',async()=>{throw Error('No external access in test');});const server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.on('listening',resolve));const address=server.address();assert.ok(address&&typeof address!=='string');
+ try{for(const [value,expected] of [['4291','http://pilot.localhost:4291/pilot/'],['',null],['80',null],['4291/evil',null]] as const){process.env.DESKTOP_PILOT_PORT=value;assert.equal((await (await fetch(`http://127.0.0.1:${address.port}/api/command-center`)).json() as {pilot:string|null}).pilot,expected);}
+ }finally{if(before===undefined)delete process.env.DESKTOP_PILOT_PORT;else process.env.DESKTOP_PILOT_PORT=before;server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));db.close();}
+});
