@@ -1,0 +1,7 @@
+import { test, expect } from '@playwright/test';
+test('research backup is downloadable and import is reviewed before adding records',async({page,request})=>{
+ const name='Backup browser test '+crypto.randomUUID();let imported:string|undefined;
+ try{await page.goto('/');await page.getByRole('button',{name:'Settings',exact:true}).click();const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download research backup',exact:true}).click();expect((await download).suggestedFilename()).toMatch(/^omnis-research-.*\.json$/);
+ const backup={format:'omnis-research-backup',version:1,createdAt:new Date().toISOString(),bookmarks:[{name,lat:1,lon:2,source:'Explicit browser test'}],investigations:[]};await page.getByLabel('Choose a backup to inspect').setInputFiles({name:'omnis-test-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});await expect(page.locator('.backup-preview')).toContainText('1 bookmarks');await expect(page.locator('.backup-preview')).toContainText('preserves existing research');await page.getByRole('button',{name:'Import as new records',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Imported 1 bookmarks'})).toBeVisible();const rows=await (await request.get('/api/bookmarks')).json();imported=rows.find((row:{name:string})=>row.name===name)?.id;expect(imported).toBeTruthy();
+ }finally{if(imported)await request.delete('/api/bookmarks/'+imported);}
+});

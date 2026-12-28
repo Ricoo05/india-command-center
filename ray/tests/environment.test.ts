@@ -1,0 +1,12 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createEnvironmentProvider } from '../server/environment.ts';
+import { openDatabase } from '../server/database.ts';
+test('NASA events use their latest valid point, keep unknown update times unknown and preserve safe provenance',async()=>{
+ const db=openDatabase(':memory:');let calls=0;const source=createEnvironmentProvider(db,async()=>{calls++;return Response.json({events:[{id:'TEST',title:'Test storm',link:'https://eonet.gsfc.nasa.gov/api/v3/events/TEST',categories:[{id:'severeStorms',title:'Severe Storms'}],sources:[{id:'Source',url:'https://example.org/report'},{id:'Bad',url:'javascript:alert(1)'}],geometry:[{date:'2026-11-01T00:00:00Z',type:'Point',coordinates:[80,12]},{date:'2026-11-02T06:00:00Z',type:'Point',coordinates:[81,13]},{date:'2026-11-03T00:00:00Z',type:'Polygon',coordinates:[[[0,0],[1,1],[0,0]]]}]}]});});
+ try{const [first,second]=await Promise.all([source.events(),source.events()]);assert.equal(calls,1);assert.equal(first.observations.length,1);assert.equal(second.observations[0].lat,13);assert.equal(first.observations[0].lon,81);assert.equal(first.observations[0].magnitude,null);assert.equal(first.observations[0].updatedAt,null);assert.equal(first.generatedAt,null);assert.equal(first.observations[0].references?.length,1);assert.equal(first.observations[0].provider,'NASA EONET');assert.equal((await source.events()).cached,true);}finally{db.close();}
+});
+test('NASA provider refuses malformed locations and polygon-only events instead of inventing point locations',async()=>{
+ const db=openDatabase(':memory:');const source=createEnvironmentProvider(db,async()=>Response.json({events:[{id:'invalid',title:'Bad location',link:'https://eonet.gsfc.nasa.gov/api/v3/events/invalid',categories:[],sources:[],geometry:[{date:'2026-11-01',type:'Point',coordinates:[999,999]}]}]}));try{assert.equal((await source.events()).observations.length,0);}finally{db.close();}
+});
+test('NASA source failure remains explicit and is coalesced and cooled down',async()=>{const db=openDatabase(':memory:');let calls=0;const source=createEnvironmentProvider(db,async()=>{calls++;throw Error('Test unavailable');});try{const feed=await source.events();assert.equal(feed.status,'OFFLINE');assert.equal(feed.retrievedAt,null);assert.equal(feed.observations.length,0);await source.events();assert.equal(calls,1);}finally{db.close();}});

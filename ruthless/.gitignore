@@ -1,0 +1,16 @@
+.sites-runtime/
+node_modules/
+*.tar.gz
+*.zip
+.env
+.env.*
+.backend-runtime/
+.collection-runtime/
+.semantic-runtime/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+.media-runtime/
+.intelligence-runtime/

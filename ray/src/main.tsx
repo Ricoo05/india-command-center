@@ -1,0 +1,16 @@
+import { createRoot } from 'react-dom/client';
+import { Workbench } from './Workbench';
+import './workbench/tokens.css';
+import './workbench.css';
+import './workbench/refinements.css';
+import './workbench/sources.css';
+import './workbench/live-camera.css';
+import './workbench/traffic.css';
+import './workbench/analyst.css';
+createRoot(document.getElementById('root')!).render(<Workbench />);
+
+import './workbench/v2.css';
+
+import './workbench/brief.css';
+import './workbench/atlas.css';
+import './workbench/tactical-hud.css';

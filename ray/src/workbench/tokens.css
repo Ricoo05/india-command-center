@@ -1,0 +1,21 @@
+:root {
+  --background: #060d14;
+  --surface: #0a1723;
+  --elevated: #102130;
+  --secondary: #172d3c;
+  --border: #253a49;
+  --text: #e8f0f4;
+  --secondary-text: #a0b2bf;
+  --muted: #8097a6;
+  --accent: #27b7a4;
+  --focus: #00c8d8;
+  --success: #4bc694;
+  --warning: #e9a84b;
+  --critical: #e36464;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s6: 24px;
+  --s8: 32px;
+}

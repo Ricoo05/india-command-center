@@ -1,0 +1,14 @@
+{
+  "name": "india-command-center",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24.14"},
+  "scripts": {
+    "setup": "cd ray && npx --yes pnpm@11.25.0 install --frozen-lockfile && npx --yes pnpm@11.25.0 build",
+    "start": "node start.mjs",
+    "check": "npm run check:ray && npm run check:ruthless",
+    "check:ray": "cd ray && npx --yes pnpm@11.25.0 check",
+    "check:ruthless": "cd ruthless && node scripts/verify.mjs check && node scripts/verify.mjs test && node scripts/scan-secrets.mjs"
+  }
+}

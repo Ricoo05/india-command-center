@@ -1,0 +1,6 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cameras } from '../server/cameras';
+import { openDatabase } from '../server/database';
+test('camera discovery refuses unsupported coverage without external calls',async()=>{const db=openDatabase(':memory:');try{const result=await cameras(35,51,db,async()=>{throw Error('must not call');});assert.equal(result.status,'NO_COVERAGE');assert.equal(result.cameras.length,0);}finally{db.close();}});
+test('camera metadata is normalized and unexpected image hosts excluded',async()=>{const db=openDatabase(':memory:');const camera=(image:string,index:string)=>({cctv:{index,inService:'true',recordTimestamp:{recordEpoch:'1715124427'},location:{locationName:'Test camera fixture',latitude:'34.05',longitude:'-118.24'},imageData:{static:{currentImageURL:image}}}});try{const result=await cameras(34,-118,db,async url=>Response.json({data:String(url).includes('/d7/')?[camera('https://cwwp2.dot.ca.gov/data/d7/cctv/image/test.jpg','1'),camera('http://127.0.0.1/private','2')]:[]}));assert.equal(result.status,'OK');assert.equal(result.cameras.length,1);assert.equal(result.cameras[0].metadataUpdatedAt,'2024-05-07T23:27:07.000Z');}finally{db.close();}});
