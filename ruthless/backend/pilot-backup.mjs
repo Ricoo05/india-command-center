@@ -21,7 +21,8 @@ function writeSafely(file, value) {
   const handle = openSync(file, 'r+'); fsyncSync(handle); closeSync(handle);
 }
 
-export async function makeBackup({dir, key, to, now = () => Date.now()}) {
+// Patience is how long, in milliseconds, to wait for a turn while the pilot is saving.
+export async function makeBackup({dir, key, to, now = () => Date.now(), patience = 30_000}) {
   ready(dir);
   const id = randomId('backup-'), madeAt = new Date(now()).toISOString(), first = !existsSync(to);
   const partial = join(to, `.partial-${id}`), copy = join(partial, DATABASE);
@@ -30,7 +31,7 @@ export async function makeBackup({dir, key, to, now = () => Date.now()}) {
   const vault = createVault(key);
   try {
     // One step copies every page at once, so the copy is the database at a single moment.
-    const source = new DatabaseSync(join(dir, DATABASE), {readOnly:true, timeout:5000});
+    const source = new DatabaseSync(join(dir, DATABASE), {readOnly:true, timeout:patience});
     try { await backup(source, copy, {rate:1_000_000}); } finally { source.close(); }
     // The copy gets the full check, so the live pilot is never held up by it.
     let store = openPilotStore({file:copy, key, now});
@@ -49,8 +50,10 @@ export async function makeBackup({dir, key, to, now = () => Date.now()}) {
   } finally { vault.close(); }
   const folder = join(to, `pilot-${madeAt.replace(/:/g, '-').replace(/\.\d+Z/, 'Z')}-${id.slice(7)}`);
   renameSync(partial, folder);
-  const store = openPilotStore({file:join(dir, DATABASE), key, now, checked:true});
-  try { store.backupMade(id); } finally { store.close(); }
+  try {
+    const store = openPilotStore({file:join(dir, DATABASE), key, now, checked:true, patience});
+    try { store.backupMade(id); } finally { store.close(); }
+  } catch { throw Error(`The backup is complete and checked, but the pilot was too busy to note it in the activity record: ${folder}`); }
   return {folder, manifest};
 }
 

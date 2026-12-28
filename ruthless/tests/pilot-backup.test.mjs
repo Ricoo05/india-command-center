@@ -84,7 +84,7 @@ test('a check and a backup work while another program keeps writing', async t =>
     import(store).then(({openPilotStore}) => {
       const pilot = openPilotStore({file, key:Buffer.from(key)}); let going = true, count = 0;
       parentPort.on('message', () => { going = false; });
-      (function write() { if (!going) { pilot.close(); parentPort.postMessage(count); parentPort.close(); return; } pilot.backupMade('test-' + count++); if (count === 1) parentPort.postMessage('ready'); setImmediate(write); })();
+      (function write() { if (!going) { pilot.close(); parentPort.postMessage(count); parentPort.close(); return; } pilot.backupMade('test-' + count++); if (count === 1) parentPort.postMessage('ready'); setTimeout(write, 2); })();
     });`, {eval:true, workerData:{store:new URL('../backend/pilot-store.mjs', import.meta.url).href, file:pilot.file, key:pilot.key}});
   t.after(() => writer.terminate());
   const next = () => new Promise((done, failed) => { writer.once('message', done); writer.once('error', failed); });
@@ -93,6 +93,15 @@ test('a check and a backup work while another program keeps writing', async t =>
   const {manifest} = await backupOf(pilot); assert.ok(manifest.counts.events > 10);
   const stopped = next(); writer.postMessage('stop'); assert.ok(await stopped > 1);
   pilot.store.verify();
+});
+
+test('a finished backup is not reported as lost when it cannot be recorded', async t => {
+  const pilot = await startPilot(t); await caseAt(pilot, 'approved');
+  const busy = new DatabaseSync(pilot.file); busy.exec('BEGIN IMMEDIATE');
+  const to = join(pilot.root, 'backups');
+  try { await assert.rejects(makeBackup(options(pilot, {dir:pilot.root, to, patience:0})), /complete and checked.*too busy to note it/); } finally { busy.exec('ROLLBACK'); busy.close(); }
+  const [name] = readdirSync(to); assert.match(name, /^pilot-/);
+  await restoreBackup(options(pilot, {from:join(to, name), into:join(pilot.root, 'back'), admin:'meera'}));
 });
 
 test('a backup holds no passwords, sessions or key', async t => {

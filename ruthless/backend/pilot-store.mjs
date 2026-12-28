@@ -34,9 +34,9 @@ const SCHEMA_SQL = `
   CREATE INDEX activity_case ON activity(case_id, seq);
   CREATE INDEX submissions_case ON submissions(case_id, revision);`;
 
-export function openPilotStore({file, key, now = () => Date.now(), create = false, checked = false, passwordCost}) {
+export function openPilotStore({file, key, now = () => Date.now(), create = false, checked = false, patience = 5000, passwordCost}) {
   if (create === existsSync(file)) throw Error(create ? 'There is already a pilot database here.' : 'There is no pilot database here. Run "npm run pilot:setup" first.');
-  const vault = createVault(key), db = new DatabaseSync(file, {timeout:5000});
+  const vault = createVault(key), db = new DatabaseSync(file, {timeout:patience});
   const prepared = new Map(), sql = query => prepared.get(query) ?? prepared.set(query, db.prepare(query)).get(query);
   const one = (query, ...values) => sql(query).get(...values), all = (query, ...values) => sql(query).all(...values), run = (query, ...values) => sql(query).run(...values);
   const iso = value => value === null ? null : new Date(value).toISOString();
