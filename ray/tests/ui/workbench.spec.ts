@@ -76,3 +76,12 @@ test('a phone-sized window reaches the queue, a report and the inspector, and Es
  await page.getByRole('button',{name:'Close inspector'}).click();await expect(inspector).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('the activity bar keeps its buttons in reach at laptop widths',async({page})=>{
+ await page.goto('/');const bar=page.locator('.hud-activity-head');await expect(bar).toBeVisible();
+ for(const width of [1100,1280,1321,1366,1440,1920]){
+  await page.setViewportSize({width,height:768});
+  await expect(bar.getByRole('button',{name:'Collapse activity ledger'})).toBeInViewport({ratio:1});
+  await expect(bar.getByRole('button',{name:'Show event explorer'})).toBeInViewport({ratio:1});
+ }
+});

@@ -32,6 +32,7 @@ This lists what the pilot had to do, how each goal was checked, and what is stil
 | Ray unit tests | 134 of 134 |
 | RUTHLESS unit tests, including the pilot server | 471 of 471 |
 | Pilot browser tests in Edge | 14 of 14 |
+| Ray browser tests in Edge | 44 of 45. The aircraft test needs live data, and that provider was refusing requests |
 | Live handoff from Ray to RUTHLESS, desktop and phone size | 13 of 13 on each |
 | Full workflow through the server, with live reports, backup and restore | 34 of 34 |
 | Full workflow in the browser with an admin, an analyst and a reviewer | 30 of 30 |
