@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from 'node:fs';
 import {connect, createServer} from 'node:net';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -135,6 +135,62 @@ test('a visitor who leaves halfway is not reported as a server problem', async t
 });
 
 const rule = {approvedBy:'Test owner', approvedOn:'2026-12-01', closedCasesDays:30, backupsDays:10, newestBackupsKept:1, holds:[]};
+test('a retention code only applies to the exact backup locations previewed', async t => {
+  const pilot = await startPilot(t);
+  const backups = join(pilot.root, 'backups'), mirror = join(pilot.root, 'mirror');
+  const old = await makeBackup(options(pilot, {to:backups}));
+  pilot.time += 11 * DAY;
+  await makeBackup(options(pilot, {to:backups}));
+  cpSync(backups, mirror, {recursive:true});
+  const request = options(pilot, {backups, rule});
+  const {code} = planRetention(request);
+  assert.throws(() => applyRetention({...request, backups:mirror, code}), /not the code/);
+  renameSync(old.folder, join(backups, 'different-name'));
+  assert.throws(() => applyRetention({...request, code}), /not the code/);
+  assert.equal(readdirSync(mirror).length, 2);
+  assert.equal(readdirSync(backups).length, 2);
+});
+
+test('a changed backup file invalidates the retention list before any case is removed', async t => {
+  const pilot = await startPilot(t), item = await caseAt(pilot, 'approved');
+  const backups = join(pilot.root, 'backups');
+  const old = await makeBackup(options(pilot, {to:backups}));
+  pilot.time += 31 * DAY;
+  const latest = await makeBackup(options(pilot, {to:backups}));
+  const request = options(pilot, {backups, rule});
+  const plan = planRetention(request);
+  assert.deepEqual(plan.cases.map(row => row.id), [item.id]);
+  cpSync(join(latest.folder, DATABASE), join(old.folder, DATABASE));
+  assert.throws(() => applyRetention({...request, code:plan.code}), /changed|not the code/);
+  assert.ok(pilot.store.hasCase(item.id));
+  assert.ok(existsSync(join(old.folder, DATABASE)));
+});
+
+test('retention counts only backups of this pilot even when another pilot uses the same key', async t => {
+  const pilot = await startPilot(t), backups = join(pilot.root, 'backups');
+  const here = await makeBackup(options(pilot, {to:backups}));
+  const dir = join(pilot.root, 'second');
+  mkdirSync(dir);
+  openPilotStore(options(pilot, {file:join(dir, DATABASE), create:true})).close();
+  pilot.time += 11 * DAY;
+  const other = await makeBackup(options(pilot, {dir, to:backups}));
+  const plan = planRetention(options(pilot, {backups, rule}));
+  assert.deepEqual(plan.backups, []);
+  assert.deepEqual(plan.kept.backups.map(item => item.id), [here.manifest.id]);
+  assert.ok(plan.kept.other.some(name => join(backups, name) === other.folder));
+});
+
+test('a damaged newest backup cannot displace the last intact copy', async t => {
+  const pilot = await startPilot(t), backups = join(pilot.root, 'backups');
+  const intact = await makeBackup(options(pilot, {to:backups}));
+  pilot.time += 11 * DAY;
+  const broken = await makeBackup(options(pilot, {to:backups}));
+  writeFileSync(join(broken.folder, DATABASE), 'incomplete copy');
+  const plan = planRetention(options(pilot, {backups, rule}));
+  assert.deepEqual(plan.backups, []);
+  assert.deepEqual(plan.kept.backups.map(item => item.id), [intact.manifest.id]);
+});
+
 test('nothing is deleted without a complete rule and the code of the list', async t => {
   const pilot = await startPilot(t), item = await caseAt(pilot, 'approved'), backups = join(pilot.root, 'backups'), at = extra => options(pilot, {backups, rule, ...extra});
   await makeBackup(options(pilot, {to:backups})); pilot.time += 11 * DAY; await makeBackup(options(pilot, {to:backups})); pilot.time += 20 * DAY;

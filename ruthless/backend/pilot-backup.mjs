@@ -1,4 +1,4 @@
-import {closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync} from 'node:fs';
+import {closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync, backup} from 'node:sqlite';
 import {createVault, randomId, sameText, sha256} from './pilot-crypto.mjs';
@@ -16,6 +16,10 @@ export function openPilotFolder({dir, key, ...options}) {
   return openPilotStore({file:join(dir, DATABASE), key, ...options});
 }
 function sealed(vault, manifest) { const {seal, ...rest} = manifest; return vault.seal('manifest', rest); }
+function matchesManifest(file, manifest) {
+  const bytes = readFileSync(file);
+  return bytes.length === manifest.file.bytes && sha256(bytes) === manifest.file.sha256;
+}
 function writeSafely(file, value) {
   writeFileSync(file, value, {flag:'wx'});
   const handle = openSync(file, 'r+'); fsyncSync(handle); closeSync(handle);
@@ -77,8 +81,7 @@ export async function restoreBackup({from, into, key, admin, now = () => Date.no
     const target = join(into, DATABASE);
     if (!existsSync(join(from, DATABASE))) throw Error('The database file is missing from the backup.');
     copyFileSync(join(from, DATABASE), target);
-    const bytes = readFileSync(target);
-    if (bytes.length !== manifest.file.bytes || sha256(bytes) !== manifest.file.sha256) throw Error('The database file is not the one the manifest describes.');
+    if (!matchesManifest(target, manifest)) throw Error('The database file is not the one the manifest describes.');
     const store = openPilotStore({file:target, key, now, passwordCost});
     let password, people;
     try {
@@ -147,12 +150,27 @@ export function readRule(value) {
   if (wrong.length) throw Error(`The retention rule is not complete:\n  ${wrong.join('\n  ')}`);
   return given;
 }
-function listBackups(vault, folder) {
+function belongsToPilot(file, storeId) {
+  // Existing manifests identify the key. The verified database identifies the pilot.
+  const db = new DatabaseSync(file, {readOnly:true});
+  try { return db.prepare("SELECT value FROM meta WHERE key='id'").get()?.value === storeId; }
+  finally { db.close(); }
+}
+function listBackups(vault, folder, storeId) {
   const found = [], other = [];
   for (const name of folder && existsSync(folder) ? readdirSync(folder).sort() : []) {
-    let manifest; try { manifest = JSON.parse(readFileSync(join(folder, name, MANIFEST), 'utf8')); } catch { /* Not a finished backup. */ }
+    const dir = join(folder, name);
+    const files = lstatSync(dir).isDirectory() ? readdirSync(dir, {withFileTypes:true}) : [];
+    if (files.length !== 2 || !files.every(file => file.isFile() && [MANIFEST, DATABASE].includes(file.name))) {
+      other.push(name);
+      continue;
+    }
+    let manifest;
+    try { manifest = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')); } catch { /* Incomplete manifest. */ }
+    // Only an intact copy can count towards the number the owner asked to keep.
+    const file = join(dir, DATABASE);
     const ours = manifest?.format === FORMAT && manifest.keyId === vault.keyId && sameText(manifest.seal, sealed(vault, manifest)) &&
-      readdirSync(join(folder, name)).sort().join() === [MANIFEST, DATABASE].sort().join();
+      matchesManifest(file, manifest) && belongsToPilot(file, storeId);
     if (ours) found.push({name, id:manifest.id, madeAt:manifest.madeAt}); else other.push(name);
   }
   return {found:found.sort((a, b) => a.madeAt < b.madeAt ? 1 : -1), other};
@@ -161,14 +179,15 @@ function listBackups(vault, folder) {
 export function planRetention({dir, key, backups, rule, now = () => Date.now()}) {
   const at = now(), vault = createVault(key), store = openPilotFolder({dir, key, now});
   try {
-    const {found, other} = listBackups(vault, backups), {events} = store.verify(), kept = {cases:store.caseCounts(), events, backups:found, other};
+    const {found, other} = listBackups(vault, backups, store.storeId), {events} = store.verify(), kept = {cases:store.caseCounts(), events, backups:found, other};
     if (!rule) return {kept};
     readRule(rule);
     const unknown = rule.holds.filter(id => !store.hasCase(id));
     if (unknown.length) throw Error(`The retention rule holds a case that is not here: ${unknown.join(', ')}`);
     const before = at - rule.closedCasesDays * DAY, cases = store.closedCases(before).filter(item => !rule.holds.includes(item.id));
     const old = found.slice(rule.newestBackupsKept).filter(item => Date.parse(item.madeAt) < at - rule.backupsDays * DAY);
-    const code = sha256(JSON.stringify([store.storeId, RULE.map(name => rule[name]), cases.map(item => [item.id, item.version]), old.map(item => item.id)])).slice(0, 12);
+    const targets = old.map(item => [item.id, realpathSync(join(backups, item.name))]);
+    const code = sha256(JSON.stringify([store.storeId, RULE.map(name => rule[name]), cases.map(item => [item.id, item.version]), targets])).slice(0, 12);
     return {kept, cases, backups:old, before, code};
   } finally { store.close(); vault.close(); }
 }
@@ -181,7 +200,9 @@ export function applyRetention({dir, key, backups, rule, code, now = () => Date.
   }
   for (const {name} of plan.backups) {
     // The manifest goes first, so a deletion that is cut short leaves something restore refuses.
-    rmSync(join(backups, name, MANIFEST)); rmSync(join(backups, name), {recursive:true});
+    rmSync(join(backups, name, MANIFEST));
+    rmSync(join(backups, name, DATABASE));
+    rmdirSync(join(backups, name));
   }
   return plan;
 }

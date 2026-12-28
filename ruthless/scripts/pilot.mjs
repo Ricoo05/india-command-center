@@ -148,7 +148,7 @@ Not counted: downloaded briefs, other copies of backups, and logs kept elsewhere
     }
     const plan = planRetention({dir, key, backups, rule});
     console.log(`This is only a list. Nothing was deleted.\n\nClosed cases that would be deleted for good: ${plan.cases.length}${plan.cases.map(item => `\n  ${item.id}  closed ${item.closed}  ${item.title}`).join('')}
-\nBackups that would be deleted for good: ${plan.backups.length}${backups ? '' : ' (no --backups folder was given)'}${plan.backups.map(item => `\n  ${item.name}`).join('')}${plan.kept.other.length ? `\n\nLeft alone, because they are not finished backups made with this key:${plan.kept.other.map(name => `\n  ${name}`).join('')}` : ''}
+\nBackups that would be deleted for good: ${plan.backups.length}${backups ? '' : ' (no --backups folder was given)'}${plan.backups.map(item => `\n  ${item.name}`).join('')}${plan.kept.other.length ? `\n\nLeft alone because these could not be verified as intact backups of this pilot with this key:${plan.kept.other.map(name => `\n  ${name}`).join('')}` : ''}
 \nTo delete exactly this list, repeat the command with --delete ${plan.code}`);
   },
   async backup(options) {
