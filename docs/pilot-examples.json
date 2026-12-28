@@ -1,11 +1,7 @@
 {
   "contract": "pilot-1",
-  "draft": 2,
+  "draft": 3,
   "notice": "Made-up data for building and testing the interface. Not evidence. Never load it into the product.",
-  "everyReply": {
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff"
-  },
   "examples": {
     "session.signed-out": {
       "request": {
@@ -13,6 +9,10 @@
         "path": "/api/pilot/session"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": false
@@ -25,6 +25,10 @@
         "path": "/api/pilot/session"
       },
       "status": 404,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "service_unavailable"
       }
@@ -35,6 +39,10 @@
         "path": "/api/pilot/session"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": true,
@@ -55,6 +63,10 @@
         "path": "/api/pilot/session"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": true,
@@ -75,6 +87,10 @@
         "path": "/api/pilot/session"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "contract": "pilot-1",
         "signedIn": true,
@@ -105,6 +121,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Set-Cookie": "ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict"
       },
       "response": {
@@ -137,6 +155,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Set-Cookie": "ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict"
       },
       "response": {
@@ -168,6 +188,10 @@
         }
       },
       "status": 401,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "sign_in_failed",
         "message": "That username and password do not match."
@@ -189,6 +213,8 @@
       },
       "status": 429,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Retry-After": "900"
       },
       "response": {
@@ -214,6 +240,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Set-Cookie": "ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict"
       },
       "response": {
@@ -243,6 +271,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Set-Cookie": "ruthless_pilot_4291=; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
       },
       "response": {
@@ -256,6 +286,10 @@
         "path": "/api/pilot/cases"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "cases": []
       }
@@ -266,6 +300,10 @@
         "path": "/api/pilot/cases"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "cases": [
           {
@@ -276,6 +314,16 @@
             "version": "8-9c41d7e2",
             "revision": 5,
             "approvedRevision": 5,
+            "submission": {
+              "id": "sub-07ce91",
+              "revision": 5,
+              "at": "2026-12-28T11:13:00.000Z",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              }
+            },
+            "reviewBlocked": null,
             "updatedAt": "2026-12-28T11:20:00.000Z",
             "updatedBy": {
               "id": "person-ravi",
@@ -303,6 +351,69 @@
             "version": "6-9c41d7e2",
             "revision": 4,
             "approvedRevision": null,
+            "submission": {
+              "id": "sub-51d0c7",
+              "revision": 4,
+              "at": "2026-12-28T10:15:00.000Z",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              }
+            },
+            "reviewBlocked": null,
+            "updatedAt": "2026-12-28T10:15:00.000Z",
+            "updatedBy": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "lastChange": "case.submitted",
+            "members": [
+              {
+                "id": "person-asha",
+                "name": "Asha (training analyst)",
+                "role": "analyst"
+              },
+              {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)",
+                "role": "reviewer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "cases.list-own-work": {
+      "note": "What a reviewer sees after working on this case earlier, as an analyst.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "response": {
+        "cases": [
+          {
+            "id": "case-7f3a91c2d4e5",
+            "title": "Fictional pipeline incident",
+            "training": true,
+            "state": "in_review",
+            "version": "6-9c41d7e2",
+            "revision": 4,
+            "approvedRevision": null,
+            "submission": {
+              "id": "sub-51d0c7",
+              "revision": 4,
+              "at": "2026-12-28T10:15:00.000Z",
+              "by": {
+                "id": "person-asha",
+                "name": "Asha (training analyst)"
+              }
+            },
+            "reviewBlocked": "own_work",
             "updatedAt": "2026-12-28T10:15:00.000Z",
             "updatedBy": {
               "id": "person-asha",
@@ -342,6 +453,8 @@
       },
       "status": 201,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"1-9c41d7e2\""
       },
       "response": {
@@ -401,6 +514,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"5-9c41d7e2\""
       },
       "response": {
@@ -627,6 +742,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"6-9c41d7e2\""
       },
       "response": {
@@ -858,6 +975,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"6-9c41d7e2\""
       },
       "response": {
@@ -1089,6 +1208,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"7-9c41d7e2\""
       },
       "response": {
@@ -1328,6 +1449,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"10-9c41d7e2\""
       },
       "response": {
@@ -1594,6 +1717,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"6-9c41d7e2\""
       },
       "response": {
@@ -1605,6 +1730,16 @@
           "version": "6-9c41d7e2",
           "revision": 4,
           "approvedRevision": null,
+          "submission": {
+            "id": "sub-51d0c7",
+            "revision": 4,
+            "at": "2026-12-28T10:15:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            }
+          },
+          "reviewBlocked": null,
           "updatedAt": "2026-12-28T10:15:00.000Z",
           "updatedBy": {
             "id": "person-asha",
@@ -1650,6 +1785,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"3-9c41d7e2\""
       },
       "response": {
@@ -1827,6 +1964,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"3-9c41d7e2\""
       },
       "response": {
@@ -2005,6 +2144,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"4-9c41d7e2\""
       },
       "response": {
@@ -2224,6 +2365,10 @@
         }
       },
       "status": 503,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "ray_unavailable",
         "message": "Ray is not responding. Start Ray, or add a file downloaded from Ray."
@@ -2247,9 +2392,16 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "wrong_case_kind",
-        "message": "This is a training case. It accepts only made-up records."
+        "message": "This is a training case. It accepts only made-up records.",
+        "externalRecordIds": [
+          "ray-2bedeae7014ee0c1a925409809c44d17e865ca84"
+        ]
       }
     },
     "evidence.from-file": {
@@ -2334,6 +2486,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"2-9c41d7e2\""
       },
       "response": {
@@ -2614,6 +2768,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"2-9c41d7e2\""
       },
       "response": {
@@ -2854,6 +3010,10 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "evidence_id_reused",
         "message": "A record with this ID is already held with different content. Nothing was added.",
@@ -2881,6 +3041,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"3-9c41d7e2\""
       },
       "response": {
@@ -3116,6 +3278,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"5-9c41d7e2\""
       },
       "response": {
@@ -3349,6 +3513,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"6-9c41d7e2\""
       },
       "response": {
@@ -3586,6 +3752,10 @@
         "body": {}
       },
       "status": 400,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "brief_incomplete",
         "message": "Finish the brief before sending it for review.",
@@ -3610,6 +3780,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"7-9c41d7e2\""
       },
       "response": {
@@ -3844,6 +4016,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"8-9c41d7e2\""
       },
       "response": {
@@ -4087,6 +4261,10 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "version_conflict",
         "message": "The case changed after you opened it. Nothing was saved.",
@@ -4123,6 +4301,10 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "version_conflict",
         "message": "The case changed after you opened it. Nothing was saved.",
@@ -4159,6 +4341,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"7-9c41d7e2\""
       },
       "response": {
@@ -4405,6 +4589,10 @@
         }
       },
       "status": 400,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "invalid_request",
         "message": "Say what needs to change.",
@@ -4424,6 +4612,10 @@
         "body": {}
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "nothing_changed",
         "message": "Change the brief or evidence before sending it back.",
@@ -4460,6 +4652,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"10-9c41d7e2\""
       },
       "response": {
@@ -4734,6 +4928,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"11-9c41d7e2\""
       },
       "response": {
@@ -4993,6 +5189,10 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/revisions"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "revisions": [
           {
@@ -5059,6 +5259,10 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/revisions/4"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "revision": {
           "revision": 4,
@@ -5252,11 +5456,10 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"undefined\"",
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.json\"",
         "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff"
+        "X-Content-Type-Options": "nosniff",
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.json\""
       },
       "response": {
         "format": "ruthless-pilot-export",
@@ -5499,10 +5702,10 @@
       },
       "status": 200,
       "responseHeaders": {
-        "Content-Type": "text/markdown; charset=utf-8",
-        "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.md\"",
         "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff"
+        "X-Content-Type-Options": "nosniff",
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.md\""
       },
       "response": "# Fixture only: Example Junction\n\n**APPROVED: revision 5**\n\n- Case: case-2b8d60e9f1a7\n- Content SHA-256: cd9c351eb123383d94494f0e4bf7a2c46dc25c059f78e689107f7765f345d1bc\n- Approved by: Ravi (training reviewer), 2026-12-28T11:20:00.000Z (submission sub-07ce91)\n- Case when exported: approved, newest revision 5\n- Exported by: Asha (training analyst), 2026-12-28T11:22:00.000Z\n\n## Question\n\nWhat do the made-up reports support about the pause?\n\n## Findings\n\n1. The fictional desk announced a pause. (ev-1, Supports)\n2. A second made-up publisher reported that services resumed. (ev-2, Supports)\n3. The evening report repeats the desk notice and is not separate support. (ev-3, Context)\n\n## Judgment\n\nThe pause is supported by the desk that issued it. The restart rests on one report. Confidence: Moderate.\n\n## Uncertainty\n\nOnly one made-up publisher reports the restart, and it gives a date without a time.\n\n## Evidence\n\n### ev-1: Fixture: fictional desk pauses services at Example Junction\n\n- Publisher: Fictional Rail Desk (fixture)\n- Source: <https://example.org/fixture/rail-notice?ref=42>\n- Record ID: ray-2bedeae7014ee0c1a925409809c44d17e865ca84\n- Report date: 2026-12-27. Recorded: 2026-12-28\n- Access note: Public feed. Check publisher terms before redistribution. Published · 2026-12-27T04:31:07.000Z. Retrieved 2026-12-28T10:52:41.306Z.\n- Excerpt from: Ray · normalized publisher feed headline\n- Original origin: Issuing authority, group fixture-rail-desk. Fictional Rail Desk (fixture) issued this statement.\n- Added by: Asha (training analyst), 2026-12-28T11:02:00.000Z, from Ray\n\n> Fixture: fictional desk pauses services at Example Junction\n\n### ev-2: Fixture: Example Junction services resume · सेवाएँ बहाल\n\n- Publisher: Example Daily (fixture)\n- Source: <https://example.org/fixture/daily/resume>\n- Record ID: ray-39db12a9837d1cd0d60a42ac7def55b8f5db30c4\n- Report date: 2026-12-27. Recorded: 2026-12-28\n- Access note: Public feed. Check publisher terms before redistribution. 2026-12-27 · Date only · Feed stamp 2026-12-27T00:00:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.\n- Excerpt from: Ray · normalized publisher feed headline\n- Original origin: Not established, group fixture-daily. Publisher byline: Example Daily staff. Check the original for agency credits.\n- Added by: Asha (training analyst), 2026-12-28T11:02:00.000Z, from Ray\n\n> Fixture: Example Junction services resume · सेवाएँ बहाल\n\n### ev-3: Fixture: Example Evening repeats the Example Junction notice\n\n- Publisher: Example Evening (fixture)\n- Source: <https://example.org/fixture/evening/repeat>\n- Record ID: ray-1df0ad5c29a09475366cc4cb5a9a49af34fcfda5\n- Report date: 2026-12-27. Recorded: 2026-12-28\n- Access note: Public feed. Check publisher terms before redistribution. Updated · 2026-12-27T18:05:00.000Z. Retrieved 2026-12-28T10:52:41.306Z.\n- Excerpt from: Ray · normalized publisher feed headline\n- Original origin: Not established, group fixture-evening. The feed names no author or agency.\n- Corrected origin: Analyst assigned, group fixture-rail-desk. The article repeats the desk notice and names no other source. Reason: Compared the wording with the desk notice. (Asha (training analyst), 2026-12-28T11:07:00.000Z)\n- Added by: Asha (training analyst), 2026-12-28T11:05:00.000Z, from Ray\n\n> Fixture: Example Evening repeats the Example Junction notice\n"
     },
@@ -5513,6 +5716,10 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/export?revision=4&format=json"
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "not_approved",
         "message": "Revision 4 is not approved. You can download it as a working copy.",
@@ -5538,11 +5745,10 @@
       },
       "status": 200,
       "responseHeaders": {
-        "ETag": "\"undefined\"",
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": "attachment; filename=\"case-7f3a91c2d4e5-r4-NOT-APPROVED.json\"",
         "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff"
+        "X-Content-Type-Options": "nosniff",
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"case-7f3a91c2d4e5-r4-NOT-APPROVED.json\""
       },
       "response": {
         "format": "ruthless-pilot-export",
@@ -5748,6 +5954,10 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5/activity"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "events": [
           {
@@ -5890,6 +6100,10 @@
         "path": "/api/pilot/activity?limit=2"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "events": [
           {
@@ -5925,6 +6139,10 @@
         "path": "/api/pilot/people"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "people": [
           {
@@ -5979,6 +6197,10 @@
         }
       },
       "status": 201,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "person": {
           "id": "person-ravi",
@@ -6008,6 +6230,10 @@
         }
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "person": {
           "id": "person-ravi",
@@ -6037,6 +6263,10 @@
         }
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "person": {
           "id": "person-ravi",
@@ -6059,6 +6289,10 @@
         "path": "/api/pilot/people"
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "people": [
           {
@@ -6109,6 +6343,10 @@
         "body": {}
       },
       "status": 200,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "person": {
           "id": "person-ravi",
@@ -6140,6 +6378,10 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "username_taken",
         "message": "That username is already in use."
@@ -6159,6 +6401,10 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "last_admin",
         "message": "Make someone else an admin first."
@@ -6177,6 +6423,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"4-9c41d7e2\""
       },
       "response": {
@@ -6209,6 +6457,8 @@
       },
       "status": 200,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "ETag": "\"7-9c41d7e2\""
       },
       "response": {
@@ -6229,6 +6479,10 @@
         "path": "/api/pilot/cases/case-7f3a91c2d4e5"
       },
       "status": 401,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "signed_out",
         "message": "Sign in to continue."
@@ -6241,6 +6495,10 @@
         "path": "/api/pilot/cases/case-2b8d60e9f1a7/export?revision=5&format=json"
       },
       "status": 401,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "signed_out",
         "message": "Sign in to continue."
@@ -6266,6 +6524,8 @@
       },
       "status": 401,
       "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Set-Cookie": "ruthless_pilot_4291=; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
       },
       "response": {
@@ -6293,6 +6553,10 @@
         }
       },
       "status": 403,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "origin_rejected",
         "message": "This request did not come from the pilot page."
@@ -6307,6 +6571,10 @@
         }
       },
       "status": 403,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "origin_rejected",
         "message": "This request did not come from the pilot page."
@@ -6322,6 +6590,10 @@
         }
       },
       "status": 403,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "origin_rejected",
         "message": "This request did not come from the pilot page."
@@ -6333,6 +6605,10 @@
         "path": "/api/pilot/cases"
       },
       "status": 403,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "password_change_required",
         "message": "Choose a new password first."
@@ -6357,6 +6633,10 @@
         }
       },
       "status": 403,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "forbidden",
         "message": "Your role cannot do this."
@@ -6381,6 +6661,10 @@
         }
       },
       "status": 403,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "own_work",
         "message": "You worked on this case, so someone else must review it."
@@ -6405,6 +6689,10 @@
         }
       },
       "status": 403,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "access_removed",
         "message": "You no longer have access to this case."
@@ -6416,6 +6704,10 @@
         "path": "/api/pilot/cases/case-000000000000"
       },
       "status": 404,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "case_not_found",
         "message": "This case does not exist, or you do not have access."
@@ -6455,6 +6747,10 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "version_conflict",
         "message": "The case changed after you opened it. Nothing was saved.",
@@ -6506,6 +6802,10 @@
         }
       },
       "status": 409,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "state_conflict",
         "message": "This case is in review. Withdraw it before editing.",
@@ -6556,6 +6856,10 @@
         }
       },
       "status": 428,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "version_required",
         "message": "Reload the case and try again."
@@ -6567,6 +6871,10 @@
         "path": "/api/pilot/cases"
       },
       "status": 503,
+      "responseHeaders": {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
       "response": {
         "error": "pilot_unavailable",
         "message": "The pilot server has a problem. Nothing was changed."

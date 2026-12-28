@@ -1,6 +1,6 @@
 # Agency pilot contract
 
-Status: **draft 2, for review**. No pilot server exists yet, and API work starts after this contract and its examples have been reviewed.
+Status: **draft 3, for review**. No pilot server exists yet, and API work starts after this contract and its examples have been reviewed.
 
 - Contract version: `pilot-1`
 - Agreed base: `00ba5c0c18fda18f56bdcc2a9834dec5c502e615` on `main`
@@ -29,19 +29,19 @@ The pilot server accepts connections only from the same computer, and does not s
 
 ## Pilot page and files
 
-Antigravity plans to build in `ruthless/dist/pilot/`. **Antigravity still has to confirm the exact paths below in the pull request.**
+Antigravity builds in `ruthless/dist/pilot/`, and [confirmed these paths](https://github.com/Ricoo05/india-command-center/pull/7#issuecomment-8147113379) in the pull request.
 
 | File | Address |
 | --- | --- |
 | `ruthless/dist/pilot/index.html` | `/pilot/`. `/` and `/pilot` redirect here |
 | `ruthless/dist/pilot/<name>.mjs`, `.css`, `.json` or `.html` | `/pilot/<name>.<type>` |
 | `ruthless/dist/pilot/assets/<name>.png` | `/pilot/assets/<name>.png` |
-| Existing shared files such as `ruthless/dist/tactical-hud.css` | `/tactical-hud.css`, or `../tactical-hud.css` from the pilot page |
-| Existing shared images in `ruthless/dist/assets/` | `/assets/<name>.png` |
+| `ruthless/dist/tactical-hud.css` | `/tactical-hud.css` |
+| `ruthless/dist/assets/ruthless-divine-sovereign-v3.png` | `/assets/ruthless-divine-sovereign-v3.png` |
 
-- Names use letters, digits, `-` and `_`. Deeper folders and other file types are not served.
+- Names use letters, digits, `-` and `_`. Deeper folders and other file types are not served, and neither is any other file in `ruthless/dist/`. Ask in a pull request to add one.
 - Claude adds these addresses to the pilot server. The desktop server keeps answering 404 for `/pilot/`.
-- The page policy allows only the pilot's own scripts, styles, images and requests. It blocks inline scripts, inline styles and normal form posts, so handle form submits in JavaScript.
+- The page policy allows only the pilot's own scripts, styles, images and requests. It blocks inline scripts, inline styles, `data:` images and normal form posts. Handle form submits in JavaScript, and use a PNG in `/pilot/assets/` for the page icon.
 - Until the server exists, answer `/api/pilot/*` from the samples inside the tests. Keep the samples out of `ruthless/dist/`.
 
 ## Roles
@@ -133,6 +133,7 @@ The revision says what the content is. The **version** says whether anything abo
 - `origin` is the current view of who first reported the information. It starts the same as the original. A correction changes only `origin`, needs a reason, and is kept in `corrections` with who and when.
 - `replaces` and `replacedBy` link a publisher's changed headline or correction to the earlier record, if the case holds it. Both stay.
 - Sending the same record again adds nothing, makes no revision or version, and keeps the first capture with its retrieval time. It appears in `alreadyHeld`. Every intake reply also has `added` and `missing`.
+- For a record from Ray, `original.originBasis` is `Issuing authority` when Ray marks the source as official, and never otherwise. Use it for an official or newsroom label. Read it from `original`, because `origin` can be corrected.
 - If a known ID arrives with different content, the whole request is refused with `evidence_id_reused`.
 - The same record can be held in more than one case.
 - A case is either training (`training: true`) or real. Training cases accept only made-up records, and real cases accept only real ones. Always label training cases on screen.
@@ -178,7 +179,9 @@ Set-Cookie: ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; S
 - Any API request the browser marks as coming from another site or origin (`Sec-Fetch-Site` of `cross-site` or `same-site`) is refused, including reads and downloads.
 - The server never sends headers that let other origins read its replies, and it cannot be shown inside another page.
 
-**Caching.** Every `/api/pilot` reply, including errors and downloads, has `Cache-Control: no-store`. The page must also clear case content from the screen and from its own storage on sign-out or 401.
+**Caching.** Every `/api/pilot` reply, including errors and downloads, has `Cache-Control: no-store`. The page must also clear case content from the screen on sign-out or 401, and never save it in browser storage.
+
+**Unsaved text.** After a 401, the page may keep what the person was typing, in memory only. Key it by `person.id` and case `id`, and keep the `version` it was based on. Give it back only when the same person signs in again. If the version has moved on, treat it as a conflict. Drop it when someone else signs in or the person signs out.
 
 | Request | Reply | Example |
 | --- | --- | --- |
@@ -195,11 +198,11 @@ Set-Cookie: ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; S
 
 | Request | Body | `If-Match` | Example |
 | --- | --- | --- | --- |
-| `GET /api/pilot/cases` | | | `cases.list`, `cases.empty` |
+| `GET /api/pilot/cases` | | | `cases.list`, `cases.list-own-work`, `cases.empty` |
 | `POST /api/pilot/cases` | `title`, `question`, `training` | | `case.create` |
 | `GET /api/pilot/cases/{id}` | | | `case.draft`, `case.in-review.reviewer`, `case.admin-view` |
 | `PUT /api/pilot/cases/{id}/brief` | The whole brief | Yes | `brief.save` |
-| `GET /api/pilot/ray/feed` | | | Same reply as today's `/api/ray/feed`. Analysts only |
+| `GET /api/pilot/ray/feed` | | | Same reply as today's `/api/ray/feed`, or `ray_unavailable`. Analysts only |
 | `POST /api/pilot/cases/{id}/evidence/ray` | `recordIds`, `acknowledged: true` | Yes | `evidence.from-ray`, `evidence.from-ray-repeated`, `evidence.from-ray-partial`, `evidence.ray-unavailable` |
 | `POST /api/pilot/cases/{id}/evidence/file` | `batch`, `acknowledged: true` | Yes | `evidence.from-file`, `evidence.repeated` |
 | `POST /api/pilot/cases/{id}/evidence/{evidenceId}/corrections` | `originGroup`, `originBasis`, `originNote`, `reason` | Yes | `evidence.correct` |
@@ -212,6 +215,9 @@ Set-Cookie: ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; S
 | `GET /api/pilot/cases/{id}/activity` | | | `activity.case` |
 | `GET /api/pilot/cases/{id}/export?revision={number}&format={json or markdown}` | | | `export.approved-json`, `export.approved-markdown` |
 
+- The case list includes `submission` and `reviewBlocked`, so a queue can show what is waiting and what this person may not review.
+- In the Ray feed, `port` is the port of the Ray this pilot uses. Link to Ray at `http://127.0.0.1:<port>/`, because Ray does not accept `pilot.localhost`. Open it in a new tab with `rel="noopener noreferrer"`.
+- `/revisions` always returns the full list. A case's `/activity` returns the newest 100 events and takes the same `before` and `limit` as the admin list. `nextBefore` is `null` when there are no more.
 - `acknowledged: true` means the analyst confirmed the source's access and reuse conditions. `sourcesConsidered: true` means the reviewer confirmed they checked the sources. Never tick either for the person.
 - `originBasis` is one of `Not established`, `Issuing authority`, `Stated credit` or `Analyst assigned`.
 - `decision` is `approve` or `request_changes`.
@@ -229,16 +235,17 @@ An export always names one revision.
 - A working copy says `WORKING COPY, NOT APPROVED` at the top, has `approval: null`, and has `NOT-APPROVED` in its file name. See `export.withdrawn-refused` and `export.withdrawn-working-copy`.
 - Approval covers only the revision in the file. `caseAtExport` shows whether the case has moved on since.
 - Both formats include every citation and held record with its ID, source address, dates, access note with the exact publisher and retrieval times, excerpt, original origin and corrections. The JSON file holds each `original` unchanged. The Markdown file only escapes formatting characters in text.
+- Downloads have no `ETag`.
 - Neither contains usernames, passwords or session details. Each download is recorded as `case.exported`.
 
 Headers for `export.approved-markdown`:
 
 ```json
 {
-  "Content-Type": "text/markdown; charset=utf-8",
-  "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.md\"",
   "Cache-Control": "no-store",
-  "X-Content-Type-Options": "nosniff"
+  "X-Content-Type-Options": "nosniff",
+  "Content-Type": "text/markdown; charset=utf-8",
+  "Content-Disposition": "attachment; filename=\"case-2b8d60e9f1a7-r5-approved.md\""
 }
 ```
 
@@ -418,7 +425,7 @@ Every error has the same shape, and `message` can be shown as it is:
 | 401 | `signed_out`, `session_ended`, `sign_in_failed` |
 | 403 | `forbidden`, `own_work`, `access_removed`, `password_change_required`, `origin_rejected` |
 | 404 | `case_not_found`, `revision_not_found`, `evidence_not_found`, `person_not_found`, `route_not_found` |
-| 409 | `version_conflict`, `state_conflict`, `nothing_changed` and `not_approved` (all with `current`), `evidence_id_reused`, `wrong_case_kind`, `username_taken`, `last_admin` |
+| 409 | `version_conflict`, `state_conflict`, `nothing_changed` and `not_approved` (all with `current`), `evidence_id_reused` and `wrong_case_kind` (both with `externalRecordIds`), `username_taken`, `last_admin` |
 | 413, 415, 428 | `too_large`, `json_required`, `version_required` |
 | 429 | `too_many_attempts` (with `retryAfterSeconds`) |
 | 503, 507 | `ray_unavailable`, `pilot_unavailable`, `storage_full` |
@@ -511,11 +518,6 @@ Taken from the Codex plan. Please raise any disagreement in the pull request.
 4. Codex combines both branches in a separate checkout and runs the rehearsal there, before anything is merged into `main`. Merging and deployment stay with the owner.
 
 Changes to this contract land here before the API changes. Once it has been reviewed, a change that would break the interface makes it `pilot-2`.
-
-## Questions for Antigravity
-
-1. Do the page and asset paths under "Pilot page and files" work for you?
-2. Is anything missing that your screens need?
 
 ## Limits
 
