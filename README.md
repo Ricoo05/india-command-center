@@ -20,6 +20,14 @@ npm start
 
 Ray opens at http://127.0.0.1:4173 and RUTHLESS at http://127.0.0.1:4181/#ray. Press Ctrl+C to stop both. Set `RAY_PORT` or `RUTHLESS_PORT` to use other ports.
 
+### Desktop icon on Windows
+
+```sh
+npm run desktop
+```
+
+This puts an **India Command Center** icon on your desktop. It opens Ray in its own window, without a terminal, and closing the window stops both apps. It uses the Edge or Chrome already on your computer, with a separate browser profile in `.app/`. Run it again if you move the folder.
+
 ## What it does
 
 1. Ray collects reports from the Reserve Bank of India, SEBI, The Hindu and The Indian Express. It also lists unverified India news links from GDELT.

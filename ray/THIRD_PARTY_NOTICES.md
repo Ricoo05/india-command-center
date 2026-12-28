@@ -49,5 +49,5 @@ World Monitor is AGPL and was reviewed only as an architectural reference. The s
 - Reserve Bank of India, SEBI and BBC Glasgow & West — official feed links, publisher names and available publication dates are retained. BBC's feeds count as one publisher for evidence review.
 - Global Disaster Alert and Coordination System, GDACS — EU/UN cooperation framework. The app uses the official seven-day RSS feed for orange and red alerts with the original report links and publisher timestamps. https://www.gdacs.org/feed_reference.aspx
 - GeographicLib Geodesic 2.2.0 — MIT. Used for WGS84 distance, perimeter and area measurements. https://geographiclib.sourceforge.io/html/js/
-- Earth relief tiles — rendered in Blender from Mapzen Terrain Tiles elevation. The shading is exaggerated and the globe's shape is not. Source credits: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+- Earth relief tiles and app icon — rendered in Blender from Mapzen Terrain Tiles elevation. The shading is exaggerated and the globe's shape is not. Source credits: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 - GDELT 1.0 daily event exports — used on request to count India news links by state for rising-report warnings. https://www.gdeltproject.org/data.html

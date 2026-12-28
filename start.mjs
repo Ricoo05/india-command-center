@@ -1,9 +1,12 @@
 // Start Ray and RUTHLESS together. Ctrl+C stops both.
 //   node start.mjs [--no-open]
+//   node start.mjs --app    show them in their own window, and stop both when it closes
 // Set RAY_PORT or RUTHLESS_PORT to use other local ports.
 import {spawn} from 'node:child_process';
-import {existsSync} from 'node:fs';
+import {existsSync, mkdirSync, openSync} from 'node:fs';
+import {connect, createServer} from 'node:net';
 import {fileURLToPath} from 'node:url';
+import {createWindow} from './desktop/window.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const port = (name, fallback) => {
@@ -13,48 +16,78 @@ const port = (name, fallback) => {
 };
 const ray = port('RAY_PORT', 4173), ruthless = port('RUTHLESS_PORT', 4181);
 if (ray === ruthless) throw Error('Ray and RUTHLESS need different ports.');
-if (!existsSync(root + 'ray/node_modules') || !existsSync(root + 'ray/dist/index.html')) {
-  console.error('Run "npm run setup" once first.');
-  process.exit(1);
-}
 const apps = [
   {name:'Ray', url:`http://127.0.0.1:${ray}/`, folder:'ray', args:['--import', 'tsx', 'server/index.ts']},
   {name:'RUTHLESS', url:`http://127.0.0.1:${ruthless}/#ray`, folder:'ruthless', args:['scripts/serve-research.mjs']},
 ];
-for (const app of apps) {
-  if (await fetch(app.url).then(() => true, () => false)) {
-    console.error(`${app.url} is already in use. Close that program or choose another port.`);
-    process.exit(1);
-  }
+const appMode = process.argv.includes('--app'), own = root + '.app/';
+if (appMode) mkdirSync(own, {recursive:true});
+const view = appMode && createWindow(own);
+let ready = false;
+
+// Opening the icon twice shows the running app again instead of starting a second one.
+if (appMode && process.platform === 'win32') {
+  const name = `\\\\.\\pipe\\india-command-center-${ray}`;
+  const first = await new Promise(done => {
+    const lock = createServer(other => { other.on('error', () => {}).end(); if (ready) view.raise(apps[0].url); });
+    lock.on('error', () => connect(name).on('error', () => done(false)).on('close', () => done(false)));
+    lock.listen(name, () => { lock.unref(); done(true); });
+  });
+  if (!first) process.exit(0);
 }
-// Each app closes itself if this launcher disappears, for example when its window is closed.
-const follow = 'data:text/javascript,process.on("disconnect",()=>process.exit())';
+
+
 let stopping = false;
-const children = apps.map(app => {
-  const child = spawn(process.execPath, ['--import', follow, ...app.args], {cwd:root + app.folder, stdio:['inherit', 'inherit', 'inherit', 'ipc'],
-    env:{...process.env, PORT:String(ray), RAY_FEED_PORT:String(ray), RUTHLESS_RESEARCH_PORT:String(ruthless)}});
-  child.on('exit', code => { if (!stopping) { console.error(`${app.name} stopped.`); stop(code || 1); } });
-  return child;
-});
+const children = [];
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
   for (const child of children) child.kill();
   process.exitCode = code;
 }
+async function fail(text) {
+  if (stopping) return;
+  stop(1);
+  console.error(text);
+  if (appMode) await view.message(text);
+  process.exit(1);
+}
 process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
 
+if (!existsSync(root + 'ray/node_modules') || !existsSync(root + 'ray/dist/index.html')) await fail('Run "npm run setup" once first.');
+const isFree = number => new Promise(done => {
+  const probe = createServer().on('error', () => done(false));
+  probe.listen(number, '127.0.0.1', () => probe.close(() => done(true)));
+});
+for (const app of apps) if (!await isFree(Number(new URL(app.url).port)))
+  await fail(`${app.url} is already in use. Close that program or choose another port.`);
+
+// Each app closes itself if this launcher disappears, for example when its window is closed.
+const follow = 'data:text/javascript,process.on("disconnect",()=>process.exit())';
+const output = appMode ? openSync(own + 'log.txt', 'w') : 'inherit';
+for (const app of apps) {
+  const child = spawn(process.execPath, ['--import', follow, ...app.args], {cwd:root + app.folder, windowsHide:true,
+    stdio:[appMode ? 'ignore' : 'inherit', output, output, 'ipc'],
+    env:{...process.env, PORT:String(ray), RAY_FEED_PORT:String(ray), RUTHLESS_RESEARCH_PORT:String(ruthless)}});
+  child.on('exit', () => void fail(`${app.name} stopped.${appMode ? ` The reason is in ${own}log.txt` : ''}`));
+  children.push(child);
+}
 for (const app of apps) {
   const end = Date.now() + 30000;
   while (!stopping && !await fetch(app.url).then(response => response.ok, () => false)) {
-    if (Date.now() > end) { console.error(`${app.name} did not start.`); stop(1); }
+    if (Date.now() > end) await fail(`${app.name} did not start.`);
     await new Promise(next => setTimeout(next, 250));
   }
 }
 if (!stopping) {
+  ready = true;
   console.log(`\nIndia Command Center is ready.\n  Globe and news:       ${apps[0].url}\n  Review and briefing:  ${apps[1].url}\n`);
-  if (!process.argv.includes('--no-open')) {
+  if (appMode) {
+    await view.show(apps[0].url);
+    stop();
+    process.exit();
+  } else if (!process.argv.includes('--no-open')) {
     const [command, ...args] = process.platform === 'win32' ? ['cmd', '/c', 'start', '', apps[0].url] :
       process.platform === 'darwin' ? ['open', apps[0].url] : ['xdg-open', apps[0].url];
     spawn(command, args, {stdio:'ignore', detached:true}).on('error', () => {}).unref();
