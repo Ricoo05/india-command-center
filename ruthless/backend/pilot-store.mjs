@@ -6,7 +6,8 @@ import {MAX_CONTENT, MAX_REVISIONS, PilotError, addRecords, blankBrief, caseQues
   checkRecordIds, fail, fields, invalid, missingFromBrief, sourceDifferences, text} from './pilot-rules.mjs';
 
 export const CONTRACT = 'pilot-1', SCHEMA = 1;
-const MINUTE = 60_000, IDLE = 30 * MINUTE, ABSOLUTE = 480 * MINUTE, LOCK = 15 * MINUTE, TRIES = 5;
+const MINUTE = 60_000, LOCK = 15 * MINUTE, TRIES = 5;
+export const TEMPORARY_HOURS = 24;
 const ROLES = ['analyst', 'reviewer', 'admin'], TEAM = ['analyst', 'reviewer'];
 const CASE_EVENTS = ['case.created', 'evidence.added', 'evidence.corrected', 'brief.saved', 'case.submitted', 'case.withdrawn', 'review.approved',
   'review.changes_requested', 'case.reopened', 'case.exported', 'member.added', 'member.removed'];
@@ -36,23 +37,31 @@ const SCHEMA_SQL = `
   CREATE INDEX activity_case ON activity(case_id, seq);
   CREATE INDEX submissions_case ON submissions(case_id, revision);`;
 
-export function openPilotStore({file, key, now = () => Date.now(), create = false, checked = false, patience = 5000, passwordCost}) {
+// `agency` means a hosted pilot: the agency signs people in and sets their roles, so passwords and account editing are off here.
+// `onActivity` gets each new activity entry after it is saved, for a log kept on another computer.
+export function openPilotStore({file, key, now = () => Date.now(), create = false, checked = false, patience = 5000, passwordCost, agency = false, onActivity, idleMinutes = 30, totalMinutes = 480}) {
+  const IDLE = idleMinutes * MINUTE, ABSOLUTE = totalMinutes * MINUTE;
   if (create === existsSync(file)) throw Error(create ? 'There is already a pilot database here.' : 'There is no pilot database here. Run "npm run pilot:setup" first.');
   const vault = createVault(key), db = new DatabaseSync(file, {timeout:patience});
   const prepared = new Map(), sql = query => prepared.get(query) ?? prepared.set(query, db.prepare(query)).get(query);
   const one = (query, ...values) => sql(query).get(...values), all = (query, ...values) => sql(query).all(...values), run = (query, ...values) => sql(query).run(...values);
   const iso = value => value === null ? null : new Date(value).toISOString();
   const meta = name => one('SELECT value FROM meta WHERE key=?', name)?.value;
-  const metaSeal = () => vault.seal('store', [meta('id'), meta('created'), CONTRACT, SCHEMA]);
+  const storeFacts = () => [meta('id'), meta('created'), CONTRACT, SCHEMA], metaSeal = () => vault.seal('store', storeFacts());
   let decoy;
 
   // One time per step, so a record and its activity entry always agree.
-  let stamp;
+  let stamp, written = [];
+  // The change is already saved, so a log that cannot be reached must not make it look like a failure.
+  function publish() { if (onActivity) for (const entry of written) try { onActivity(entry); } catch { /* The next full check compares the log with the record. */ } }
   function transaction(work) {
     db.exec('BEGIN IMMEDIATE');
-    stamp = now();
-    try { const result = work(); db.exec('COMMIT'); return result; }
-    catch (error) {
+    stamp = now(); written = [];
+    try {
+      const result = work(); db.exec('COMMIT');
+      publish();
+      return result;
+    } catch (error) {
       if (db.isTransaction) db.exec('ROLLBACK');
       if (error.errcode === 13) fail(507, 'storage_full', 'The pilot has no room left. Nothing was saved.');
       throw error;
@@ -60,7 +69,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
   }
 
   // ---- Activity record: every entry is sealed to the one before it.
-  const eventSeal = row => vault.seal('activity', [row.seq, row.at, row.person_id, row.action, row.case_id, row.revision, row.submission_id, row.summary, row.detail, row.previous]);
+  const sealed = row => [row.seq, row.at, row.person_id, row.action, row.case_id, row.revision, row.submission_id, row.summary, row.detail, row.previous], eventSeal = row => vault.seal('activity', sealed(row));
   // The end of the record is sealed as well, so nobody can quietly drop the newest entries.
   const markEnd = (seq, seal) => run("INSERT INTO meta VALUES('end',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", vault.seal('end', [seq, seal]));
   function log(action, {by = null, caseId = null, revision = null, submissionId = null, summary, detail = {}}) {
@@ -69,8 +78,11 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       detail:JSON.stringify(detail), previous:last?.seal ?? meta('seal')}, seal = eventSeal(row);
     run('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?,?,?,?)', row.seq, row.at, row.person_id, action, caseId, revision, submissionId, summary, row.detail, row.previous, seal);
     markEnd(row.seq, seal);
+    written.push(entryView({...row, seal}));
     return row.seq;
   }
+  // One entry without names or wording, enough to notice later that the record was replaced by an older one.
+  const entryView = row => ({key:vault.keyId, seq:row.seq, at:iso(row.at), action:row.action, person:row.person_id, case:row.case_id, revision:row.revision, seal:row.seal});
   // A program that keeps trying must not be able to fill the record.
   function logRefusal(action, entry) {
     const recent = one('SELECT count(*) AS n FROM activity WHERE action=? AND at>? AND person_id IS ?', action, stamp - LOCK, entry.by ?? null).n;
@@ -129,6 +141,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
 
   // ---- Permissions. They run in the same database step as the change itself.
   const refused = (error, detail) => { throw Object.assign(error, {refused:detail}); };
+  const byAgency = () => { if (agency) fail(409, 'managed_by_agency', 'Your agency manages sign-in, names and roles. Change them there.'); };
   function act(token, roles, work, summary, caseId) {
     let me;
     try {
@@ -271,7 +284,21 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     if (!run('UPDATE members SET active=0 WHERE case_id=? AND person_id=? AND active=1', row.id, person.id).changes) return;
     changeCase(me, row, 'member.removed', {summary:`Removed ${person.name}'s access`, detail:{person:person.id}});
   }
-  const fresh = async personId => { const password = temporaryPassword(); return {password, stored:await hashPassword(vault, personId, password, passwordCost)}; };
+  // An admin cannot also read cases. When the agency makes the change, it is recorded as the person's own sign-in.
+  function dropCases(me, person) {
+    for (const item of all('SELECT c.* FROM cases c JOIN members m ON m.case_id=c.id WHERE m.person_id=? AND m.active=1', person.id)) removeMember(me ?? person, item, person);
+  }
+  // The deadline is kept behind the hash. Older versions of the pilot ignore it, so going back stays possible.
+  const fresh = async (personId, box = vault) => { const password = temporaryPassword(); return {password, stored:`${await hashPassword(box, personId, password, passwordCost)}$${now() + TEMPORARY_HOURS * 60 * MINUTE}`}; };
+  // Passwords given out before deadlines existed have none, and work until they are replaced.
+  const tooLate = person => person.must_change && stamp >= Number(person.password.split('$')[6] ?? Infinity);
+
+  // ---- Agency accounts. The first sign-in ties an account to the agency's permanent ID for the person, so a reused username opens nothing.
+  const linkedPerson = ({issuer, subject}) => {
+    const link = all("SELECT detail FROM activity WHERE action='person.linked' ORDER BY seq").map(row => JSON.parse(row.detail)).find(item => item.issuer === issuer && item.subject === subject);
+    return link && one('SELECT * FROM people WHERE id=?', link.person);
+  };
+  const agencyName = (value, instead) => { try { return personName(value); } catch { return instead.slice(0, 80); } };
 
   // ---- Full check, used when the pilot starts and by backup and restore.
   function verify() {
@@ -280,6 +307,11 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     if (!sameText(meta('seal'), metaSeal())) broken('The key does not belong to this database.');
     const people = new Map(), cases = new Map(), open = new Map();
     let previous = meta('seal'), count = 0;
+    const deleted = new Set(all("SELECT case_id FROM activity WHERE action='case.deleted'").map(row => row.case_id));
+    const openReason = (row, label, broke) => {
+      const held = one('SELECT * FROM reasons WHERE seq=?', row.seq);
+      if (deleted.has(row.case_id)) { if (held) broke(); } else vault.decrypt([label, row.seq], held ?? broke());
+    };
     for (const row of sql('SELECT * FROM activity ORDER BY seq').iterate()) {
       if (row.seq !== ++count || row.previous !== previous || !sameText(row.seal, eventSeal(row))) broken(`The activity record is damaged at entry ${count}.`);
       previous = row.seal;
@@ -289,7 +321,11 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       if (row.action === 'backup.restored') for (const [id, person] of people) if (id !== detail.admin) people.set(id, {...person, active:false});
       if (row.action === 'evidence.checked') {
         if (cases.get(row.case_id)?.revision !== row.revision) broke();
-        vault.decrypt(['checks', row.seq], one('SELECT * FROM reasons WHERE seq=?', row.seq) ?? broke());
+        openReason(row, 'checks', broke);
+      }
+      if (row.action === 'case.deleted') {
+        if (!cases.delete(row.case_id)) broke();
+        for (const [id, item] of open) if (item.case_id === row.case_id) open.delete(id);
       }
       if (!CASE_EVENTS.includes(row.action) || row.action === 'case.exported') continue;
       if (row.action === 'case.created') cases.set(row.case_id, {state:'draft', revision:0, approved:null, submission:null, training:detail.training, creator:row.person_id, change:0, members:new Set([row.person_id]), revisions:[], reviews:[]});
@@ -304,7 +340,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
         if (approved) state.approved = row.revision; else state.submission = null;
         state.reviews.push([row.submission_id, row.revision, approved ? 'approve' : 'request_changes', row.at, row.person_id].join(' '));
       }
-      if (row.action === 'case.reopened') { state.state = 'draft'; state.submission = null; vault.decrypt(['reason', row.seq], one('SELECT * FROM reasons WHERE seq=?', row.seq) ?? broke()); }
+      if (row.action === 'case.reopened') { state.state = 'draft'; state.submission = null; openReason(row, 'reason', broke); }
       if (row.action === 'member.added') state.members.add(detail.person);
       if (row.action === 'member.removed') state.members.delete(detail.person);
     }
@@ -355,11 +391,15 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     else if (one('PRAGMA user_version').user_version !== SCHEMA) throw Error('This database is from an unsupported version.');
     // One read of one moment. Another program may be saving at the same time.
     if (!checked) { db.exec('BEGIN'); verify(); db.exec('COMMIT'); }
+    if (agency && one("SELECT count(*) AS n FROM people").n !== one("SELECT count(*) AS n FROM activity WHERE action='person.linked'").n)
+      throw Error('This database has accounts made for a pilot on one computer. Set up a new one with "npm run pilot:setup -- --agency".');
   } catch (error) { db.close(); vault.close(); throw error; }
 
   return Object.freeze({
     keyId:vault.keyId, verify:() => transaction(verify),
     seal:vault.seal,
+    storeId:meta('id'),
+    entry:seq => { const row = one('SELECT * FROM activity WHERE seq=?', seq); return row && entryView(row); },
     close() { if (db.isOpen) { db.close(); vault.close(); } },
 
     // ---- Commands for the person running the server
@@ -368,6 +408,73 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       return transaction(() => {
         if (one('SELECT 1 FROM people LIMIT 1')) throw Error('This pilot already has accounts.');
         return {person:personView(addPerson(null, {username, name, role:'admin'}, id, stored)), temporaryPassword:password};
+      });
+    },
+    // For an admin who is locked out. It needs the key, so it runs on the server and not from the page.
+    async resetAdmin(username) {
+      const find = () => one("SELECT * FROM people WHERE username=? AND role='admin' AND active=1", normalUsername(username)) ?? (() => { throw Error(`${username} is not an active admin.`); })();
+      const {password, stored} = await fresh(find().id);
+      return transaction(() => {
+        const person = find();
+        run('UPDATE people SET password=?, must_change=1 WHERE id=?', stored, person.id);
+        clearAttempts(person.username); endSessions(person.id);
+        log('password.reset', {summary:`Reset the password of ${person.name} from the server`});
+        return password;
+      });
+    },
+    // Lock everything with a new key. The caller works on a copy, never on the running pilot.
+    async changeKey(newKey, admin) {
+      const chosen = one("SELECT * FROM people WHERE username=? AND role='admin' AND active=1", normalUsername(admin));
+      if (!chosen) throw Error(`${admin} is not an active admin in this pilot.`);
+      const next = createVault(newKey);
+      try {
+        if (next.keyId === vault.keyId) throw Error('The new key is the same as the old one.');
+        const {password, stored} = await fresh(chosen.id, next);
+        return transaction(() => {
+          const move = (table, label, row, where, ...values) => {
+            const {nonce, ciphertext, tag} = next.encrypt(label, vault.decrypt(label, row));
+            run(`UPDATE ${table} SET nonce=?, ciphertext=?, tag=? WHERE ${where}`, nonce, ciphertext, tag, ...values);
+          };
+          for (const row of all('SELECT * FROM revisions')) move('revisions', revisionLabel(row), row, 'case_id=? AND revision=?', row.case_id, row.revision);
+          for (const row of all('SELECT * FROM reviews')) move('reviews', reviewLabel(row), row, 'case_id=? AND number=?', row.case_id, row.number);
+          for (const row of all('SELECT r.*, a.action FROM reasons r JOIN activity a ON a.seq=r.seq')) move('reasons', [row.action === 'case.reopened' ? 'reason' : 'checks', row.seq], row, 'seq=?', row.seq);
+          // Passwords are mixed with the key, so none of them can move. Sessions end as well.
+          run('DELETE FROM sessions'); run('DELETE FROM attempts'); run('UPDATE people SET password=NULL, must_change=1'); run('UPDATE people SET password=? WHERE id=?', stored, chosen.id);
+          run("UPDATE meta SET value=? WHERE key='epoch'", randomBytes(4).toString('hex'));
+          const last = one('SELECT seq, seal FROM activity ORDER BY seq DESC LIMIT 1');
+          let previous = next.seal('store', storeFacts());
+          run("UPDATE meta SET value=? WHERE key='seal'", previous);
+          const seal = row => next.seal('activity', sealed(row));
+          for (const {seq} of all('SELECT seq FROM activity ORDER BY seq')) {
+            const row = {...one('SELECT * FROM activity WHERE seq=?', seq), previous}; previous = seal(row);
+            run('UPDATE activity SET previous=?, seal=? WHERE seq=?', row.previous, previous, seq);
+          }
+          // The old end of the record stays on file, so a note of it made earlier can still be matched.
+          const row = {seq:last.seq + 1, at:stamp, person_id:null, action:'key.changed', case_id:null, revision:null, submission_id:null, summary:'Changed the key',
+            detail:JSON.stringify({from:vault.keyId, to:next.keyId, entry:last.seq, seal:last.seal}), previous};
+          run('INSERT INTO activity VALUES(?,?,?,?,?,?,?,?,?,?,?)', row.seq, row.at, null, row.action, null, null, null, row.summary, row.detail, row.previous, seal(row));
+          run("UPDATE meta SET value=? WHERE key='end'", next.seal('end', [row.seq, seal(row)]));
+          return password;
+        });
+      } finally { next.close(); }
+    },
+    // Closed cases the retention rule covers, and their removal. Both use the same query, so what is listed is what goes.
+    closedCases:before => all("SELECT * FROM cases WHERE state='approved' AND updated_at<? ORDER BY updated_at, id", before).map(row =>
+      ({id:row.id, title:content(revisionRow(row.id, row.revision)).brief.title, version:version(row), closed:iso(row.updated_at)})),
+    caseCounts:() => all('SELECT state, count(*) AS n, min(updated_at) AS oldest FROM cases GROUP BY state ORDER BY state').map(row => ({state:row.state, count:row.n, oldest:iso(row.oldest)})),
+    hasCase:id => !!one('SELECT 1 FROM cases WHERE id=?', id),
+    deleteCases(list, before, {approvedBy, approvedOn}) {
+      return transaction(() => {
+        for (const {id, version:seen} of list) {
+          const row = one("SELECT * FROM cases WHERE id=? AND state='approved' AND updated_at<?", id, before);
+          if (!row || version(row) !== seen) throw Error(`${id} changed after the list was made. Nothing was deleted.`);
+          run('DELETE FROM reasons WHERE seq IN (SELECT seq FROM activity WHERE case_id=?)', id);
+          // Reviews name submissions and submissions name revisions, so they go in this order.
+          for (const table of ['reviews', 'submissions', 'members', 'revisions']) run(`DELETE FROM ${table} WHERE case_id=?`, id);
+          run('DELETE FROM cases WHERE id=?', id);
+          log('case.deleted', {caseId:id, revision:row.revision, summary:`Deleted a closed case under the retention rule approved by ${approvedBy} on ${approvedOn}`});
+        }
+        return list.length;
       });
     },
     backupMade(id) { transaction(() => log('backup.created', {summary:`Made backup ${id}`})); },
@@ -400,6 +507,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       });
     },
     async signIn(previous, body) {
+      byAgency();
       fields(body, ['username', 'password']);
       for (const name of ['username', 'password']) if (typeof body[name] !== 'string' || !body[name] || body[name].length > 256) invalid(name, `Enter your ${name}.`);
       const username = normalUsername(body.username);
@@ -409,6 +517,8 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       const result = transaction(() => {
         const person = right && found && one('SELECT * FROM people WHERE id=? AND active=1 AND password=?', found.id, found.password);
         if (!person) return logRefusal('session.failed', {summary:'Sign-in failed'});
+        // Only someone who has the password learns that it ran out.
+        if (tooLate(person)) { logRefusal('session.failed', {by:person.id, summary:'The temporary password had run out'}); return 'late'; }
         clearAttempts(username);
         if (previous) run('DELETE FROM sessions WHERE id=?', sessionId(previous));
         run('DELETE FROM sessions WHERE created_at<=? OR used_at<=?', stamp - ABSOLUTE, stamp - IDLE);
@@ -416,7 +526,47 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
         log('session.started', {by:person.id, summary:'Signed in'});
         return startSession(person);
       });
+      if (result === 'late') fail(403, 'temporary_password_expired', 'This temporary password has run out. Ask an admin for a new one.');
       return result ?? fail(401, 'sign_in_failed', 'That username and password do not match.');
+    },
+    // Someone the agency has just signed in, with the one role the agency gives them.
+    agencySignIn(previous, who_) {
+      const refuse = (reason, summary, by = null) => { logRefusal('session.failed', {by, summary}); return {refused:reason}; };
+      return transaction(() => {
+        let person = linkedPerson(who_);
+        const username = typeof who_.username === 'string' ? normalUsername(who_.username) : '', taken = one('SELECT id FROM people WHERE username=?', username);
+        const usable = /^[^\s\p{C}]{1,254}$/u.test(username);
+        if (!person) {
+          if (!usable) return refuse('refused', 'Agency sign-in gave no usable username');
+          if (taken) return refuse('account_conflict', 'Agency sign-in gave a username that belongs to someone else');
+          person = {id:randomId('person-'), username, name:agencyName(who_.name, username), role:who_.role, active:1};
+          run('INSERT INTO people VALUES(?,?,?,?,1,NULL,NULL,0,?,NULL)', person.id, username, person.name, person.role, stamp);
+          log('person.created', {summary:`Created ${person.name} as ${person.role} at their first agency sign-in`, detail:personDetail(person)});
+          log('person.linked', {summary:`Tied ${person.name} to their agency account`, detail:{person:person.id, issuer:who_.issuer, subject:who_.subject}});
+          person = personRow(person.id);
+        }
+        if (!person.active) return refuse('account_off', 'Agency sign-in to an account that is off here', person.id);
+        const next = {...person, name:agencyName(who_.name, person.name), role:who_.role, username:usable && !taken ? username : person.username};
+        if (['name', 'role', 'username'].some(key => next[key] !== person[key])) {
+          run('UPDATE people SET name=?, role=?, username=? WHERE id=?', next.name, next.role, next.username, person.id);
+          log('person.changed', {summary:next.role === person.role ? `The agency changed the details of ${next.name}` : `The agency changed the role to ${next.role} for ${next.name}`, detail:personDetail(next)});
+          if (next.role !== person.role) endSessions(person.id);
+          if (next.role === 'admin' && person.role !== 'admin') dropCases(null, next);
+        }
+        if (previous) run('DELETE FROM sessions WHERE id=?', sessionId(previous));
+        run('DELETE FROM sessions WHERE created_at<=? OR used_at<=?', stamp - ABSOLUTE, stamp - IDLE);
+        run('UPDATE people SET last_sign_in_at=?, must_change=0 WHERE id=?', stamp, person.id);
+        log('session.started', {by:person.id, summary:'Signed in through the agency'});
+        return startSession(personRow(person.id));
+      });
+    },
+    // The agency says no. If it is someone known here, every session they still have ends as well.
+    agencyRefused(who_, reason) {
+      transaction(() => {
+        const person = who_ && linkedPerson(who_);
+        if (person) endSessions(person.id);
+        logRefusal('session.failed', {by:person?.id ?? null, summary:`Agency sign-in refused: ${reason}`});
+      });
     },
     signOut(token) {
       transaction(() => {
@@ -430,6 +580,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     async changePassword(token, body) {
       const before = transaction(() => {
         const person = caller(token, {changing:true});
+        byAgency();
         fields(body, ['currentPassword', 'newPassword']);
         if (typeof body.currentPassword !== 'string' || !body.currentPassword || body.currentPassword.length > 256) invalid('currentPassword', 'Enter your current password.');
         newPassword(body.newPassword, 'newPassword');
@@ -580,7 +731,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     allActivity:(token, query) => act(token, ['admin'], () => events(query, eventView, '1=1'), 'read all activity'),
     listPeople:token => act(token, ['admin'], () => ({people:all('SELECT * FROM people ORDER BY username').map(personView)}), 'list accounts'),
     async createPerson(token, body) {
-      const id = randomId('person-'), check = () => { fields(body, ['username', 'name', 'role']); role(body.role); personName(body.name); };
+      const id = randomId('person-'), check = () => { byAgency(); fields(body, ['username', 'name', 'role']); role(body.role); personName(body.name); };
       act(token, ['admin'], check, 'create an account');
       const {password, stored} = await fresh(id);
       return act(token, ['admin'], me => { check(); return {person:personView(addPerson(me.id, body, id, stored)), temporaryPassword:password}; }, 'create an account');
@@ -590,11 +741,12 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
         const row = personRow(id);
         fields(body, [], ['name', 'role', 'active']);
         if (!Object.keys(body).length) invalid('body', 'Send a name, role or active.');
+        if ('name' in body || 'role' in body) byAgency();
         if ('active' in body && typeof body.active !== 'boolean') invalid('active', 'active must be true or false.');
         return {row, next:{...row, name:'name' in body ? personName(body.name) : row.name, role:'role' in body ? role(body.role) : row.role, active:'active' in body ? Number(body.active) : row.active}};
       };
       act(token, ['admin'], check, 'change an account');
-      const {password, stored} = body?.active === true ? await fresh(id) : {};
+      const {password, stored = null} = body?.active === true && !agency ? await fresh(id) : {};
       return act(token, ['admin'], me => {
         const {row, next} = check(), turnedOn = next.active && !row.active, turnedOff = !next.active && row.active, newRole = next.role !== row.role;
         if (row.role === 'admin' && row.active && (!next.active || next.role !== 'admin') && one("SELECT count(*) AS n FROM people WHERE role='admin' AND active=1").n === 1)
@@ -606,12 +758,12 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
         if (turnedOff || newRole) endSessions(id);
         const what = [turnedOn && 'Turned on', turnedOff && 'Turned off', newRole && `Changed the role to ${next.role} for`, next.name !== row.name && 'Renamed'].filter(Boolean).join(' and ');
         log('person.changed', {by:me.id, summary:`${what} ${next.name}`, detail:personDetail(next)});
-        if (newRole && next.role === 'admin') for (const item of all('SELECT c.* FROM cases c JOIN members m ON m.case_id=c.id WHERE m.person_id=? AND m.active=1', id)) removeMember(me, item, next);
-        return {person:personView(personRow(id)), ...(turnedOn ? {temporaryPassword:password} : {})};
+        if (newRole && next.role === 'admin') dropCases(me, next);
+        return {person:personView(personRow(id)), ...(turnedOn && password ? {temporaryPassword:password} : {})};
       }, 'change an account');
     },
     async resetPassword(token, id, body) {
-      act(token, ['admin'], () => { personRow(id); fields(body, []); }, 'reset a password');
+      act(token, ['admin'], () => { byAgency(); personRow(id); fields(body, []); }, 'reset a password');
       const {password, stored} = await fresh(id);
       return act(token, ['admin'], me => {
         const row = personRow(id);

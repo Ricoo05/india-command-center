@@ -51,6 +51,9 @@ export const ACTION_LABELS = {
   'password.reset': 'Password reset',
   'backup.created': 'Backup created',
   'backup.restored': 'Backup restored',
+  'person.linked': 'Tied to agency account',
+  'key.changed': 'Key changed',
+  'case.deleted': 'Closed case deleted',
 };
 
 export const ROLE_LABELS = {
@@ -149,6 +152,21 @@ export function stateClass(state) {
 
 export function reviewStatusLabel(status) {
   return REVIEW_STATUS_LABELS[status] || String(status || 'Unknown');
+}
+
+const SIGN_IN_PROBLEMS = {
+  no_role: 'Your agency account has no role in this pilot. Ask the person who manages access at your agency.',
+  two_roles: 'Your agency account has more than one role in this pilot, and it needs exactly one. Ask the person who manages access at your agency.',
+  mfa_missing: 'Your agency sign-in did not use a second step, and this pilot needs one. Set it up with your agency, then try again.',
+  account_off: 'Your account is turned off in this pilot. Ask a pilot admin.',
+  account_conflict: 'Your agency username already belongs to someone else in this pilot. Ask a pilot admin.',
+  expired: 'That sign-in took too long, or a newer one was started. Try again.',
+  unavailable: 'The agency sign-in service is not answering. Try again in a few minutes.',
+};
+
+/** What went wrong during agency sign-in. The server adds only a short code to the address. */
+export function signInProblem(code) {
+  return Object.hasOwn(SIGN_IN_PROBLEMS, code) ? SIGN_IN_PROBLEMS[code] : 'The agency sign-in could not be confirmed. Try again, and tell a pilot admin if it keeps happening.';
 }
 
 export function actionLabel(code) {
@@ -367,6 +385,9 @@ export function createDraftStore() {
     },
     clearAll() {
       entries.clear();
+    },
+    isEmpty() {
+      return entries.size === 0;
     },
   };
 }

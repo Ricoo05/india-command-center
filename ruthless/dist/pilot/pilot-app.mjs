@@ -38,6 +38,7 @@ import {
   safeHttpUrl,
   sharedOriginCount,
   shortHash,
+  signInProblem,
   stateClass,
   stateLabel,
   triggerBlobDownload,
@@ -55,10 +56,17 @@ const SIGN_OUT_WAIT_MS = 10000;
 const SESSION_CHECK_MS = 60000; // Also notices a session ended elsewhere, such as by an admin or in another tab.
 const SESSION_CHECK_WAIT_MS = 5000;
 const AFTER_ACTIVITY_MS = 250;
+const AGENCY_SIGN_IN = '/api/pilot/sign-in';
+
+// A refused agency sign-in comes back with a short code. Take it out of the address, so a reload does not repeat it.
+let signInFailure = new URLSearchParams(window.location.search).get('sign-in');
+if (signInFailure !== null) window.history.replaceState(null, '', window.location.pathname);
 
 const app = {
   mode: 'boot', // boot | unavailable | not_offered | sign_in | must_change_password | app
   nightOps: false,
+  signIn: 'password', // or 'agency', when the agency signs people in on its own page
+  awaitingAgency: false, // sign-in is open in another tab, and this one kept unsaved text
   session: null, // { person, mustChangePassword, idleExpiresAt, expiresAt }
   sessionEpoch: 0,
   viewEpoch: 0,
@@ -328,6 +336,8 @@ function stashUnsavedText() {
   return savedAny;
 }
 
+const signInFocus = () => app.signIn === 'agency' ? 'pilot-agency-sign-in' : 'pilot-username';
+
 function closeActiveDialogs() {
   for (const dlg of modalHost.querySelectorAll('dialog[open]')) {
     try { dlg.close(); } catch { /* ignore */ }
@@ -344,7 +354,7 @@ function endSessionHere(title, message, { keepText = true } = {}) {
   clearAllSessionData();
   app.mode = 'sign_in';
   setNotice('warn', title, message + (saved ? ' Your unsaved text is held in memory for this account only until you sign back in.' : ''));
-  render({ focusId: 'pilot-username' });
+  render({ focusId: signInFocus() });
 }
 
 /* ==========================================================================
@@ -479,8 +489,9 @@ function idleExpiryText() {
 
 /** Browsers pause timers in hidden tabs and while the computer sleeps, so ask again on return. */
 function onReturn() {
-  if (document.visibilityState === 'visible') void checkSession();
-  else hideTemporaryPassword();
+  if (document.visibilityState !== 'visible') hideTemporaryPassword();
+  else if (app.mode === 'sign_in' && app.awaitingAgency) void resumeAfterAgency();
+  else void checkSession();
 }
 document.addEventListener('visibilitychange', onReturn);
 window.addEventListener('focus', onReturn);
@@ -579,6 +590,32 @@ function showDialog({ title, body, labelledBy = 'pilot-dlg-title', opener = null
 /* ==========================================================================
    Session Bootstrap & Auth Actions
    ========================================================================== */
+/** Agency sign-in opens the agency's own page. With unsaved text here, it opens in a new tab so the text survives. */
+async function startAgencySignIn(button) {
+  if (!drafts.isEmpty()) {
+    app.awaitingAgency = true;
+    window.open(AGENCY_SIGN_IN, '_blank', 'noopener');
+    return;
+  }
+  button.disabled = true;
+  // Leaving now could cut off a sign-out that is still on its way.
+  if (app.pendingSignOut) await app.pendingSignOut;
+  window.location.assign(AGENCY_SIGN_IN);
+}
+
+/** Back from the tab where the person signed in. Their unsaved text is still here if it is the same person. */
+async function resumeAfterAgency() {
+  const epoch = app.sessionEpoch;
+  const res = await pilotRequest('/api/pilot/session');
+  if (app.sessionEpoch !== epoch || app.mode !== 'sign_in' || !app.awaitingAgency || !res.ok || !res.data?.signedIn) return;
+  app.notice = null;
+  applySignedInSession(res.data);
+  if (!app.session) return;
+  announce(`Signed in as ${app.session.person.name} (${roleLabel(app.session.person.role)}).`);
+  await loadCases();
+  if (app.session) render({ focusId: 'pilot-main' });
+}
+
 async function bootstrap() {
   const bootEpoch = app.sessionEpoch;
   app.mode = 'boot';
@@ -596,12 +633,16 @@ async function bootstrap() {
     render();
     return;
   }
+  app.signIn = res.data?.signIn === 'agency' ? 'agency' : 'password';
   if (!res.data?.signedIn) {
     app.session = null;
     app.mode = 'sign_in';
-    render({ focusId: 'pilot-username' });
+    if (signInFailure) setNotice('error', 'Not signed in', signInProblem(signInFailure));
+    signInFailure = null;
+    render({ focusId: signInFocus() });
     return;
   }
+  signInFailure = null;
   applySignedInSession(res.data);
   if (!app.session) return;
   if (!app.session.mustChangePassword) {
@@ -612,6 +653,7 @@ async function bootstrap() {
 
 function applySignedInSession(data) {
   advanceSession();
+  app.awaitingAgency = false;
   const person = data.person;
   // Drop unsaved text belonging to any other person immediately.
   drafts.clearForOtherPerson(person.id);
@@ -729,8 +771,9 @@ async function handleSignOut() {
   app.session = null;
   clearAllSessionData();
   app.mode = 'sign_in';
+  app.awaitingAgency = false;
   setNotice('info', 'Signing out', 'Case content and unsaved text were cleared from this tab. Waiting for the server to end your session.');
-  render({ focusId: 'pilot-username' });
+  render({ focusId: signInFocus() });
   await endServerSession();
 }
 
@@ -2206,7 +2249,7 @@ function render({ focusId = null } = {}) {
       h('div', { className: 'pilot-boot', role: 'status' },
         h('p', { className: 'eyebrow' }, 'INDIA DESK · PILOT-1'),
         h('h1', null, 'Checking pilot session…'),
-        h('p', { className: 'muted' }, 'Connecting to the local pilot server.')
+        h('p', { className: 'muted' }, 'Connecting to the pilot server.')
       )
     );
     return;
@@ -2330,6 +2373,19 @@ function renderNoticeBanner() {
   );
 }
 
+function renderAgencySignIn() {
+  const elsewhere = !drafts.isEmpty();
+  return h('div', { className: 'pilot-form' },
+    h('p', { className: 'muted', id: 'pilot-agency-help' }, elsewhere
+      ? 'Your agency\'s sign-in page opens in a new tab, so your unsaved text stays here. Come back to this tab after you sign in.'
+      : 'Your agency\'s sign-in page asks for your password and second step. This pilot never sees them.'),
+    h('button', {
+      id: 'pilot-agency-sign-in', type: 'button', className: 'primary', 'aria-describedby': 'pilot-agency-help',
+      onClick: event => void startAgencySignIn(event.currentTarget),
+    }, elsewhere ? 'Sign in with your agency (new tab)' : 'Sign in with your agency')
+  );
+}
+
 function renderSignIn() {
   const userInput = h('input', { id: 'pilot-username', type: 'text', autocomplete: 'username', required: true });
   const pwInput = h('input', { id: 'pilot-password', type: 'password', autocomplete: 'current-password', required: true });
@@ -2346,7 +2402,7 @@ function renderSignIn() {
         )
       ),
       renderNoticeBanner(),
-      h('form', {
+      app.signIn === 'agency' ? renderAgencySignIn() : h('form', {
         className: 'pilot-form',
         noValidate: true,
         onSubmit: e => {
@@ -2366,7 +2422,7 @@ function renderSignIn() {
         btn
       ),
       h('div', { className: 'pilot-row-between' },
-        h('span', { className: 'pilot-field-help' }, 'Contract pilot-1 · Local pilot server only'),
+        h('span', { className: 'pilot-field-help' }, app.signIn === 'agency' ? 'Contract pilot-1 · Public material only' : 'Contract pilot-1 · Local pilot server only'),
         h('button', {
           type: 'button',
           'aria-pressed': String(app.nightOps),
@@ -2443,7 +2499,7 @@ function renderTopBar() {
         'aria-pressed': String(app.nightOps),
         onClick: () => { setNightOps(!app.nightOps); render(); },
       }, 'Night Ops'),
-      h('button', {
+      app.signIn === 'agency' ? null : h('button', {
         type: 'button',
         id: 'pilot-pw-btn',
         onClick: e => openPasswordModal(e.currentTarget),
@@ -2985,7 +3041,9 @@ function renderBriefAndReviewTab(c) {
             type: 'button',
             disabled: evidence.length === 0,
             onClick: () => {
-              f.citations.push({ evidenceId: evidence[0].id, relation: 'Supports' });
+              // The server refuses the same record twice in one finding, so start with one not cited yet.
+              const unused = evidence.find(ev => !f.citations.some(cit => cit.evidenceId === ev.id));
+              f.citations.push({ evidenceId: (unused || evidence[0]).id, relation: 'Supports' });
               markDirty();
               render();
             },
@@ -3782,12 +3840,13 @@ function hideTemporaryPassword() {
 }
 
 function renderPeopleScreen() {
+  const byAgency = app.signIn === 'agency';
   const wrap = h('section', { className: 'pilot-pane' },
     h('div', { className: 'pilot-pane-head' },
       h('h2', null, `Accounts (${app.people.length})`),
       h('div', { className: 'pilot-row' },
         h('button', { type: 'button', onClick: () => void loadPeople() }, 'Refresh'),
-        h('button', { type: 'button', id: 'pilot-create-person', className: 'primary', onClick: e => openCreatePersonDialog(e.currentTarget) }, 'Create account')
+        byAgency ? null : h('button', { type: 'button', id: 'pilot-create-person', className: 'primary', onClick: e => openCreatePersonDialog(e.currentTarget) }, 'Create account')
       )
     )
   );
@@ -3800,7 +3859,7 @@ function renderPeopleScreen() {
       h('div', { className: 'pilot-banner is-warn' },
         h('div', { className: 'pilot-banner-body' },
           h('strong', null, `Temporary password for ${t.name} (${t.username})`),
-          h('p', null, 'Share securely before leaving People & access. Leaving clears the password from this page.'),
+          h('p', null, 'It works for 24 hours. Share securely before leaving People & access. Leaving clears the password from this page.'),
           h('button', {
             id: 'pilot-reveal-password', type: 'button', 'aria-expanded': 'false', 'aria-controls': field.id,
             onClick: event => {
@@ -3816,6 +3875,9 @@ function renderPeopleScreen() {
         h('button', { type: 'button', onClick: () => { app.tempPasswordOnce = null; render({ focusId: 'pilot-create-person' }); } }, 'Dismiss & clear')
       )
     );
+  }
+  if (byAgency) {
+    body.appendChild(h('p', { className: 'pilot-field-help' }, 'Your agency sets names and roles. An account appears here after the person\'s first sign-in. Disable one to end its sessions now.'));
   }
   if (app.peopleError) {
     body.appendChild(h('p', { className: 'pilot-field-error', role: 'alert' }, app.peopleError));
@@ -3844,13 +3906,13 @@ function renderPeopleScreen() {
                 h('td', null, h('span', { className: 'pilot-badge is-role' }, roleLabel(p.role))),
                 h('td', null,
                   p.active
-                    ? h('span', { className: 'pilot-badge is-approved' }, p.mustChangePassword ? 'Active (must reset pw)' : 'Active')
+                    ? h('span', { className: 'pilot-badge is-approved' }, p.mustChangePassword && !byAgency ? 'Active (must reset pw)' : 'Active')
                     : h('span', { className: 'pilot-badge is-error' }, p.inactiveReason === 'restored' ? 'Off (after restore)' : 'Disabled')
                 ),
                 h('td', { className: 'pilot-mono' }, p.lastSignInAt ? formatIst(p.lastSignInAt) : 'Never'),
                 h('td', null,
                   h('div', { className: 'pilot-row' },
-                    h('button', { type: 'button', onClick: e => openEditPersonDialog(p, e.currentTarget) }, 'Edit'),
+                    byAgency ? null : h('button', { type: 'button', onClick: e => openEditPersonDialog(p, e.currentTarget) }, 'Edit'),
                     h('button', {
                       type: 'button',
                       onClick: async () => {
@@ -3873,7 +3935,7 @@ function renderPeopleScreen() {
                         await loadPeople();
                       },
                     }, p.active ? 'Disable' : 'Enable'),
-                    h('button', {
+                    byAgency ? null : h('button', {
                       type: 'button',
                       onClick: async () => {
                         const ctx = captureRequestContext();

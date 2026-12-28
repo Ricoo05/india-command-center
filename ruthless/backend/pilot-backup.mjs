@@ -5,7 +5,7 @@ import {createVault, randomId, sameText, sha256} from './pilot-crypto.mjs';
 import {CONTRACT, SCHEMA, openPilotStore} from './pilot-store.mjs';
 
 export const DATABASE = 'pilot.sqlite', MANIFEST = 'manifest.json', UNFINISHED = 'RESTORE-INCOMPLETE';
-const FORMAT = 'ruthless-pilot-backup';
+const FORMAT = 'ruthless-pilot-backup', DAY = 86_400_000;
 
 function ready(dir) {
   if (existsSync(join(dir, UNFINISHED))) throw Error('A restore into this folder did not finish, so it cannot be used. Restore again into a new folder.');
@@ -21,6 +21,12 @@ function writeSafely(file, value) {
   const handle = openSync(file, 'r+'); fsyncSync(handle); closeSync(handle);
 }
 
+// One step copies every page at once, so the copy is the database at a single moment.
+async function copyDatabase(dir, target, timeout) {
+  const source = new DatabaseSync(join(dir, DATABASE), {readOnly:true, timeout});
+  try { await backup(source, target, {rate:1_000_000}); } finally { source.close(); }
+}
+
 // Patience is how long, in milliseconds, to wait for a turn while the pilot is saving.
 export async function makeBackup({dir, key, to, now = () => Date.now(), patience = 30_000}) {
   ready(dir);
@@ -30,9 +36,7 @@ export async function makeBackup({dir, key, to, now = () => Date.now(), patience
   let manifest;
   const vault = createVault(key);
   try {
-    // One step copies every page at once, so the copy is the database at a single moment.
-    const source = new DatabaseSync(join(dir, DATABASE), {readOnly:true, timeout:patience});
-    try { await backup(source, copy, {rate:1_000_000}); } finally { source.close(); }
+    await copyDatabase(dir, copy, patience);
     // The copy gets the full check, so the live pilot is never held up by it.
     let store = openPilotStore({file:copy, key, now});
     try { store.stripCredentials(); } finally { store.close(); }
@@ -88,4 +92,96 @@ export async function restoreBackup({from, into, key, admin, now = () => Date.no
     rmSync(join(into, UNFINISHED));
     return {manifest, people, temporaryPassword:password, seconds:(performance.now() - started) / 1000};
   } finally { vault.close(); }
+}
+
+// Write the whole pilot into a new folder under a new key. The old folder and key are only read.
+export async function changeKey({dir, key, into, newKey, admin, now = () => Date.now(), patience = 30_000, passwordCost}) {
+  ready(dir);
+  if (existsSync(into) && readdirSync(into).length) throw Error('The target folder is not empty. Choose a new folder.');
+  mkdirSync(into, {recursive:true});
+  writeSafely(join(into, UNFINISHED), 'This key change has not finished. Do not use this folder.\n');
+  const target = join(into, DATABASE);
+  await copyDatabase(dir, target, patience);
+  let store = openPilotStore({file:target, key, now, passwordCost}), before, password;
+  try { before = store.verify(); password = await store.changeKey(newKey, admin); } finally { store.close(); }
+  // Nothing readable under the old key may stay behind in unused pages.
+  const db = new DatabaseSync(target); try { db.exec('PRAGMA secure_delete=ON; VACUUM'); } finally { db.close(); }
+  store = openPilotStore({file:target, key:newKey, now});
+  let counts, people;
+  try { counts = store.verify(); people = store.accessList(); } finally { store.close(); }
+  for (const name of ['people', 'cases', 'revisions', 'submissions', 'reviews']) if (counts[name] !== before[name]) throw Error('The number of records changed.');
+  // Anything saved in the old folder meanwhile would be lost without a word.
+  store = openPilotStore({file:join(dir, DATABASE), key, now, checked:true, patience});
+  try { if (store.entry(before.events + 1)) throw Error('The pilot was used during the key change. Stop it and start again with a new folder.'); } finally { store.close(); }
+  rmSync(join(into, UNFINISHED));
+  return {counts, people, temporaryPassword:password, oldEnd:{number:before.events, seal:before.lastSeal}};
+}
+
+// Compare the pilot with entries that were kept somewhere else. A record swapped for an older one cannot pass this.
+export function checkRecord({dir, key, kept = [], now}) {
+  const store = openPilotFolder({dir, key, ...(now ? {now} : {})});
+  try {
+    const {lastSeal, ...counts} = store.verify(), wrong = [];
+    for (const item of kept) {
+      const found = store.entry(item.seq);
+      // A key change seals every entry again. Entries noted under an older key are compared by their facts.
+      const names = item.key && found && item.key !== found.key ? ['at', 'action', 'person', 'case', 'revision'] : Object.keys(item).filter(name => name !== 'store');
+      if (!found) wrong.push(`Entry ${item.seq} is missing.`);
+      else if (item.store && item.store !== store.storeId) wrong.push(`Entry ${item.seq} belongs to another pilot.`);
+      else if (names.some(name => found[name] !== item[name])) wrong.push(`Entry ${item.seq} is not the one that was noted.`);
+    }
+    return {counts, lastEvent:{number:counts.events, seal:lastSeal}, checked:kept.length, wrong};
+  } finally { store.close(); }
+}
+
+// ---- Keeping and deleting. Nothing is deleted without a rule the agency approved and the code of the list it was shown.
+const RULE = ['approvedBy', 'approvedOn', 'closedCasesDays', 'backupsDays', 'newestBackupsKept', 'holds'];
+export function readRule(value) {
+  const wrong = [], given = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const days = (name, low) => { if (!Number.isInteger(given[name]) || given[name] < low || given[name] > 36_500) wrong.push(`${name}: a whole number, ${low} or more`); };
+  if (typeof given.approvedBy !== 'string' || !given.approvedBy.trim() || given.approvedBy.length > 80 || /[\0-\x1f\x7f]/.test(given.approvedBy)) wrong.push('approvedBy: who approved this rule');
+  if (typeof given.approvedOn !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(given.approvedOn) || !Number.isFinite(Date.parse(given.approvedOn)) || new Date(given.approvedOn).toISOString().slice(0, 10) !== given.approvedOn) wrong.push('approvedOn: the date it was approved, as YYYY-MM-DD');
+  days('closedCasesDays', 1); days('backupsDays', 1); days('newestBackupsKept', 1);
+  if (!Array.isArray(given.holds) || given.holds.some(id => typeof id !== 'string')) wrong.push('holds: a list of case IDs that must not be deleted, or []');
+  for (const name of Object.keys(given)) if (!RULE.includes(name)) wrong.push(`${name}: not a known setting`);
+  if (wrong.length) throw Error(`The retention rule is not complete:\n  ${wrong.join('\n  ')}`);
+  return given;
+}
+function listBackups(vault, folder) {
+  const found = [], other = [];
+  for (const name of folder && existsSync(folder) ? readdirSync(folder).sort() : []) {
+    let manifest; try { manifest = JSON.parse(readFileSync(join(folder, name, MANIFEST), 'utf8')); } catch { /* Not a finished backup. */ }
+    const ours = manifest?.format === FORMAT && manifest.keyId === vault.keyId && sameText(manifest.seal, sealed(vault, manifest)) &&
+      readdirSync(join(folder, name)).sort().join() === [MANIFEST, DATABASE].sort().join();
+    if (ours) found.push({name, id:manifest.id, madeAt:manifest.madeAt}); else other.push(name);
+  }
+  return {found:found.sort((a, b) => a.madeAt < b.madeAt ? 1 : -1), other};
+}
+// Without a rule this only says what is kept. With one it also lists what the rule would delete.
+export function planRetention({dir, key, backups, rule, now = () => Date.now()}) {
+  const at = now(), vault = createVault(key), store = openPilotFolder({dir, key, now});
+  try {
+    const {found, other} = listBackups(vault, backups), {events} = store.verify(), kept = {cases:store.caseCounts(), events, backups:found, other};
+    if (!rule) return {kept};
+    readRule(rule);
+    const unknown = rule.holds.filter(id => !store.hasCase(id));
+    if (unknown.length) throw Error(`The retention rule holds a case that is not here: ${unknown.join(', ')}`);
+    const before = at - rule.closedCasesDays * DAY, cases = store.closedCases(before).filter(item => !rule.holds.includes(item.id));
+    const old = found.slice(rule.newestBackupsKept).filter(item => Date.parse(item.madeAt) < at - rule.backupsDays * DAY);
+    const code = sha256(JSON.stringify([store.storeId, RULE.map(name => rule[name]), cases.map(item => [item.id, item.version]), old.map(item => item.id)])).slice(0, 12);
+    return {kept, cases, backups:old, before, code};
+  } finally { store.close(); vault.close(); }
+}
+export function applyRetention({dir, key, backups, rule, code, now = () => Date.now(), patience = 30_000}) {
+  const plan = planRetention({dir, key, backups, rule:readRule(rule), now});
+  if (!code || code !== plan.code) throw Error('This is not the code of the current list, so nothing was deleted. Look at the list again.');
+  if (plan.cases.length) {
+    const store = openPilotStore({file:join(dir, DATABASE), key, now, checked:true, patience});
+    try { store.deleteCases(plan.cases, plan.before, rule); store.verify(); } finally { store.close(); }
+  }
+  for (const {name} of plan.backups) {
+    // The manifest goes first, so a deletion that is cut short leaves something restore refuses.
+    rmSync(join(backups, name, MANIFEST)); rmSync(join(backups, name), {recursive:true});
+  }
+  return plan;
 }

@@ -13,6 +13,11 @@
     "pilot:setup": "node ruthless/scripts/pilot.mjs setup",
     "pilot:backup": "node ruthless/scripts/pilot.mjs backup",
     "pilot:restore": "node ruthless/scripts/pilot.mjs restore",
+    "pilot:check-record": "node ruthless/scripts/pilot.mjs check-record",
+    "pilot:reset-admin": "node ruthless/scripts/pilot.mjs reset-admin",
+    "pilot:change-key": "node ruthless/scripts/pilot.mjs change-key",
+    "pilot:retention": "node ruthless/scripts/pilot.mjs retention",
+    "pilot:host": "node ruthless/scripts/pilot.mjs host",
     "check": "npm run check:ray && npm run check:ruthless",
     "check:ray": "cd ray && npx --yes pnpm@11.25.0 check",
     "check:ruthless": "cd ruthless && node scripts/verify.mjs check && node scripts/verify.mjs test && node scripts/scan-secrets.mjs"
