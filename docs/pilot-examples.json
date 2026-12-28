@@ -1,0 +1,4820 @@
+{
+  "contract": "pilot-1",
+  "notice": "Made-up training data for building and testing the interface. Not evidence. Never load it into the product.",
+  "examples": {
+    "session.signed-out": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/session"
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": false
+      }
+    },
+    "session.not-offered": {
+      "note": "The normal desktop server answers this way. Hide the pilot.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/session"
+      },
+      "status": 404,
+      "response": {
+        "error": "service_unavailable"
+      }
+    },
+    "session.analyst": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/session"
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": true,
+        "person": {
+          "id": "person-asha",
+          "name": "Asha (training analyst)",
+          "username": "asha",
+          "role": "analyst"
+        },
+        "mustChangePassword": false,
+        "idleExpiresAt": "2026-12-28T10:30:00.000Z",
+        "expiresAt": "2026-12-28T18:00:00.000Z"
+      }
+    },
+    "session.reviewer": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/session"
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": true,
+        "person": {
+          "id": "person-ravi",
+          "name": "Ravi (training reviewer)",
+          "username": "ravi",
+          "role": "reviewer"
+        },
+        "mustChangePassword": false,
+        "idleExpiresAt": "2026-12-28T10:30:00.000Z",
+        "expiresAt": "2026-12-28T18:00:00.000Z"
+      }
+    },
+    "session.admin": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/session"
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": true,
+        "person": {
+          "id": "person-meera",
+          "name": "Meera (training admin)",
+          "username": "meera",
+          "role": "admin"
+        },
+        "mustChangePassword": false,
+        "idleExpiresAt": "2026-12-28T10:30:00.000Z",
+        "expiresAt": "2026-12-28T18:00:00.000Z"
+      }
+    },
+    "session.sign-in": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/session",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "username": "asha",
+          "password": "<typed by the person>"
+        }
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": true,
+        "person": {
+          "id": "person-asha",
+          "name": "Asha (training analyst)",
+          "username": "asha",
+          "role": "analyst"
+        },
+        "mustChangePassword": false,
+        "idleExpiresAt": "2026-12-28T10:30:00.000Z",
+        "expiresAt": "2026-12-28T18:00:00.000Z"
+      }
+    },
+    "session.first-sign-in": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/session",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "username": "asha",
+          "password": "<temporary password>"
+        }
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": true,
+        "person": {
+          "id": "person-asha",
+          "name": "Asha (training analyst)",
+          "username": "asha",
+          "role": "analyst"
+        },
+        "mustChangePassword": true,
+        "idleExpiresAt": "2026-12-28T10:30:00.000Z",
+        "expiresAt": "2026-12-28T18:00:00.000Z"
+      }
+    },
+    "session.sign-in-failed": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/session",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "username": "asha",
+          "password": "<wrong>"
+        }
+      },
+      "status": 401,
+      "response": {
+        "error": "sign_in_failed",
+        "message": "That username and password do not match."
+      }
+    },
+    "session.too-many-attempts": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/session",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "username": "asha",
+          "password": "<wrong>"
+        }
+      },
+      "status": 429,
+      "response": {
+        "error": "too_many_attempts",
+        "message": "Too many attempts. Try again later.",
+        "retryAfterSeconds": 900
+      }
+    },
+    "session.change-password": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/password",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "currentPassword": "<temporary password>",
+          "newPassword": "<at least 15 characters>"
+        }
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": true,
+        "person": {
+          "id": "person-asha",
+          "name": "Asha (training analyst)",
+          "username": "asha",
+          "role": "analyst"
+        },
+        "mustChangePassword": false,
+        "idleExpiresAt": "2026-12-28T10:30:00.000Z",
+        "expiresAt": "2026-12-28T18:00:00.000Z"
+      }
+    },
+    "session.sign-out": {
+      "request": {
+        "method": "DELETE",
+        "path": "/api/pilot/session",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {}
+      },
+      "status": 200,
+      "response": {
+        "contract": "pilot-1",
+        "signedIn": false
+      }
+    },
+    "cases.empty": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases"
+      },
+      "status": 200,
+      "response": {
+        "cases": []
+      }
+    },
+    "cases.list": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases"
+      },
+      "status": 200,
+      "response": {
+        "cases": [
+          {
+            "id": "case-7f3a91c2d4e5",
+            "title": "Fictional pipeline incident",
+            "training": true,
+            "state": "in_review",
+            "revision": 4,
+            "approvedRevision": null,
+            "updatedAt": "2026-12-28T10:15:00.000Z",
+            "updatedBy": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "members": [
+              {
+                "id": "person-asha",
+                "name": "Asha (training analyst)",
+                "role": "analyst"
+              },
+              {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)",
+                "role": "reviewer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "case.create": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "title": "Fictional pipeline incident",
+          "question": "What do the fictional reports support about the cause?",
+          "training": true
+        }
+      },
+      "status": 201,
+      "responseHeaders": {
+        "ETag": "\"1\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 1,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:05:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [],
+            "judgment": "",
+            "confidence": "Insufficient",
+            "uncertainty": ""
+          },
+          "evidence": [],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.draft": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 4,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:14:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.in-review.analyst": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "in_review",
+          "revision": 4,
+          "submittedRevision": 4,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:15:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "withdraw",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.in-review.reviewer": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "in_review",
+          "revision": 4,
+          "submittedRevision": 4,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:15:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "review",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.changes-requested": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "changes_requested",
+          "revision": 4,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:20:00.000Z",
+          "updatedBy": {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [
+            {
+              "id": "review-1",
+              "revision": 4,
+              "decision": "request_changes",
+              "feedback": "Say whether the repost counts as separate support.",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:20:00.000Z"
+            }
+          ],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.approved": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"5\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "approved",
+          "revision": 5,
+          "submittedRevision": 5,
+          "approvedRevision": 5,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:31:00.000Z",
+          "updatedBy": {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              },
+              {
+                "text": "The repost is not independent support.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-2",
+                    "relation": "Context"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [
+            {
+              "id": "review-1",
+              "revision": 4,
+              "decision": "request_changes",
+              "feedback": "Say whether the repost counts as separate support.",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:20:00.000Z"
+            },
+            {
+              "id": "review-2",
+              "revision": 5,
+              "decision": "approve",
+              "feedback": "",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:31:00.000Z"
+            }
+          ],
+          "allowedActions": [
+            "reopen",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.admin-view": {
+      "note": "An admin sees who has access and the state, not the brief, evidence or review text.",
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "in_review",
+          "revision": 4,
+          "approvedRevision": null,
+          "updatedAt": "2026-12-28T10:15:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "allowedActions": [
+            "manage_members"
+          ]
+        }
+      }
+    },
+    "evidence.from-file": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/file",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"1\""
+        },
+        "body": {
+          "acknowledged": true,
+          "batch": {
+            "format": "ruthless-source-batch",
+            "version": 2,
+            "sourceSystem": "ruthless-training-import-v1",
+            "label": "Synthetic integration training batch",
+            "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+            "records": [
+              {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              }
+            ]
+          }
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"2\""
+      },
+      "response": {
+        "intake": {
+          "added": [
+            {
+              "externalRecordId": "training-original",
+              "evidenceId": "ev-1"
+            },
+            {
+              "externalRecordId": "training-repost",
+              "evidenceId": "ev-2"
+            },
+            {
+              "externalRecordId": "training-correction",
+              "evidenceId": "ev-3"
+            }
+          ],
+          "alreadyHeld": []
+        },
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 2,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:06:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [],
+            "judgment": "",
+            "confidence": "Insufficient",
+            "uncertainty": ""
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "evidence.repeated": {
+      "note": "Sending the same file again adds nothing and keeps the revision.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/file",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"2\""
+        },
+        "body": {
+          "acknowledged": true,
+          "batch": {
+            "format": "ruthless-source-batch",
+            "version": 2,
+            "sourceSystem": "ruthless-training-import-v1",
+            "label": "Synthetic integration training batch",
+            "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+            "records": [
+              {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              }
+            ]
+          }
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"2\""
+      },
+      "response": {
+        "intake": {
+          "added": [],
+          "alreadyHeld": [
+            {
+              "externalRecordId": "training-original",
+              "evidenceId": "ev-1"
+            },
+            {
+              "externalRecordId": "training-repost",
+              "evidenceId": "ev-2"
+            },
+            {
+              "externalRecordId": "training-correction",
+              "evidenceId": "ev-3"
+            }
+          ]
+        },
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 2,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:06:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [],
+            "judgment": "",
+            "confidence": "Insufficient",
+            "uncertainty": ""
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "evidence.ray-unavailable": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"1\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-0000000000000000000000000000000000000000"
+          ]
+        }
+      },
+      "status": 503,
+      "response": {
+        "error": "ray_unavailable",
+        "message": "Ray is not responding. Start Ray, or add a file downloaded from Ray."
+      }
+    },
+    "evidence.id-reused": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/file",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"2\""
+        },
+        "body": {
+          "acknowledged": true,
+          "batch": {
+            "format": "ruthless-source-batch",
+            "version": 2,
+            "sourceSystem": "ruthless-training-import-v1",
+            "label": "Synthetic integration training batch",
+            "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+            "records": [
+              {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A different fictional passage under the same ID."
+              }
+            ]
+          }
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "evidence_id_reused",
+        "message": "A record with this ID is already held with different content. Nothing was added.",
+        "externalRecordIds": [
+          "training-original"
+        ]
+      }
+    },
+    "evidence.correct": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ev-2/corrections",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"2\""
+        },
+        "body": {
+          "originGroup": "fictional-integration-original",
+          "originBasis": "Analyst assigned",
+          "originNote": "The repost quotes the original account word for word.",
+          "reason": "Read both passages. The repost adds nothing of its own."
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"3\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 3,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:09:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [],
+            "judgment": "",
+            "confidence": "Insufficient",
+            "uncertainty": ""
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "brief.save": {
+      "request": {
+        "method": "PUT",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"3\""
+        },
+        "body": {
+          "title": "Fictional pipeline incident",
+          "question": "What do the fictional reports support about the cause?",
+          "findings": [
+            {
+              "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+              "citations": [
+                {
+                  "evidenceId": "ev-1",
+                  "relation": "Context"
+                },
+                {
+                  "evidenceId": "ev-3",
+                  "relation": "Challenges"
+                }
+              ]
+            }
+          ],
+          "judgment": "The reports do not establish a cause.",
+          "confidence": "Low",
+          "uncertainty": "All three records trace back to one fictional desk."
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 4,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:14:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.submit": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/submit",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {}
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "in_review",
+          "revision": 4,
+          "submittedRevision": 4,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:15:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "withdraw",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.submit-incomplete": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/submit",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"3\""
+        },
+        "body": {}
+      },
+      "status": 400,
+      "response": {
+        "error": "brief_incomplete",
+        "message": "Finish the brief before sending it for review.",
+        "missing": [
+          "findings",
+          "judgment",
+          "uncertainty"
+        ]
+      }
+    },
+    "case.withdraw": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/withdraw",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {}
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 4,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:16:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "review.request-changes": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {
+          "decision": "request_changes",
+          "feedback": "Say whether the repost counts as separate support.",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"4\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "changes_requested",
+          "revision": 4,
+          "submittedRevision": null,
+          "approvedRevision": null,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:20:00.000Z",
+          "updatedBy": {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [
+            {
+              "id": "review-1",
+              "revision": 4,
+              "decision": "request_changes",
+              "feedback": "Say whether the repost counts as separate support.",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:20:00.000Z"
+            }
+          ],
+          "allowedActions": [
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "review.feedback-missing": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {
+          "decision": "request_changes",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "message": "Say what needs to change.",
+        "field": "feedback"
+      }
+    },
+    "case.submit-unchanged": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/submit",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {}
+      },
+      "status": 409,
+      "response": {
+        "error": "nothing_changed",
+        "message": "Change the brief or evidence before sending it back.",
+        "current": {
+          "revision": 4,
+          "state": "changes_requested",
+          "updatedAt": "2026-12-28T10:20:00.000Z",
+          "updatedBy": {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)"
+          }
+        }
+      }
+    },
+    "review.approve": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"5\""
+        },
+        "body": {
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"5\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "approved",
+          "revision": 5,
+          "submittedRevision": 5,
+          "approvedRevision": 5,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:31:00.000Z",
+          "updatedBy": {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              },
+              {
+                "text": "The repost is not independent support.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-2",
+                    "relation": "Context"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [
+            {
+              "id": "review-1",
+              "revision": 4,
+              "decision": "request_changes",
+              "feedback": "Say whether the repost counts as separate support.",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:20:00.000Z"
+            },
+            {
+              "id": "review-2",
+              "revision": 5,
+              "decision": "approve",
+              "feedback": "",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:31:00.000Z"
+            }
+          ],
+          "allowedActions": [
+            "reopen",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "case.reopen": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reopen",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"5\""
+        },
+        "body": {
+          "reason": "A new fictional report arrived."
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "ETag": "\"5\""
+      },
+      "response": {
+        "case": {
+          "id": "case-7f3a91c2d4e5",
+          "title": "Fictional pipeline incident",
+          "training": true,
+          "state": "draft",
+          "revision": 5,
+          "submittedRevision": null,
+          "approvedRevision": 5,
+          "createdAt": "2026-12-28T10:05:00.000Z",
+          "createdBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "updatedAt": "2026-12-28T10:40:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "members": [
+            {
+              "id": "person-asha",
+              "name": "Asha (training analyst)",
+              "role": "analyst"
+            },
+            {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)",
+              "role": "reviewer"
+            }
+          ],
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              },
+              {
+                "text": "The repost is not independent support.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-2",
+                    "relation": "Context"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "reviews": [
+            {
+              "id": "review-1",
+              "revision": 4,
+              "decision": "request_changes",
+              "feedback": "Say whether the repost counts as separate support.",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:20:00.000Z"
+            },
+            {
+              "id": "review-2",
+              "revision": 5,
+              "decision": "approve",
+              "feedback": "",
+              "by": {
+                "id": "person-ravi",
+                "name": "Ravi (training reviewer)"
+              },
+              "at": "2026-12-28T10:31:00.000Z"
+            }
+          ],
+          "allowedActions": [
+            "save_brief",
+            "add_evidence",
+            "correct_evidence",
+            "submit",
+            "export"
+          ],
+          "reviewBlocked": null
+        }
+      }
+    },
+    "revisions.list": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/revisions"
+      },
+      "status": 200,
+      "response": {
+        "revisions": [
+          {
+            "revision": 5,
+            "at": "2026-12-28T10:28:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "change": "Brief saved",
+            "decision": "approve"
+          },
+          {
+            "revision": 4,
+            "at": "2026-12-28T10:14:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "change": "Brief saved",
+            "decision": "request_changes"
+          },
+          {
+            "revision": 3,
+            "at": "2026-12-28T10:09:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "change": "Evidence corrected",
+            "decision": null
+          },
+          {
+            "revision": 2,
+            "at": "2026-12-28T10:06:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "change": "3 records added",
+            "decision": null
+          },
+          {
+            "revision": 1,
+            "at": "2026-12-28T10:05:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "change": "Case created",
+            "decision": null
+          }
+        ]
+      }
+    },
+    "revisions.open": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/revisions/4"
+      },
+      "status": 200,
+      "response": {
+        "revision": {
+          "revision": 4,
+          "at": "2026-12-28T10:14:00.000Z",
+          "by": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          },
+          "change": "Brief saved",
+          "brief": {
+            "title": "Fictional pipeline incident",
+            "question": "What do the fictional reports support about the cause?",
+            "findings": [
+              {
+                "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+                "citations": [
+                  {
+                    "evidenceId": "ev-1",
+                    "relation": "Context"
+                  },
+                  {
+                    "evidenceId": "ev-3",
+                    "relation": "Challenges"
+                  }
+                ]
+              }
+            ],
+            "judgment": "The reports do not establish a cause.",
+            "confidence": "Low",
+            "uncertainty": "All three records trace back to one fictional desk."
+          },
+          "evidence": [
+            {
+              "id": "ev-1",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-original",
+                "title": "Initial fictional account",
+                "excerpt": "A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": null,
+              "replacedBy": "ev-3"
+            },
+            {
+              "id": "ev-2",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional repost desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "",
+                "revisionNote": "",
+                "externalRecordId": "training-repost",
+                "title": "Repost of the fictional account",
+                "excerpt": "This fictional desk repeats the original account. It supplies no separate evidence."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": "The repost quotes the original account word for word."
+              },
+              "corrections": [
+                {
+                  "id": "fix-1",
+                  "by": {
+                    "id": "person-asha",
+                    "name": "Asha (training analyst)"
+                  },
+                  "at": "2026-12-28T10:09:00.000Z",
+                  "revision": 3,
+                  "reason": "Read both passages. The repost adds nothing of its own.",
+                  "from": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": ""
+                  },
+                  "to": {
+                    "group": "fictional-integration-original",
+                    "basis": "Analyst assigned",
+                    "note": "The repost quotes the original account word for word."
+                  }
+                }
+              ],
+              "replaces": null,
+              "replacedBy": null
+            },
+            {
+              "id": "ev-3",
+              "original": {
+                "originBasis": "Analyst assigned",
+                "originNote": "",
+                "assessmentId": "public-safety-research",
+                "publisher": "Fictional integration desk",
+                "originGroup": "fictional-integration-original",
+                "url": "",
+                "reportedAt": "2026-12-28",
+                "recordedAt": "2026-12-28",
+                "language": "English / Hindi",
+                "locator": "Paragraph 1",
+                "accessNote": "Synthetic text authored for this prototype; no real publisher material.",
+                "synthetic": true,
+                "supersedesExternalRecordId": "training-original",
+                "revisionNote": "The publisher withdraws the earlier allegation; the earlier excerpt remains retained.",
+                "externalRecordId": "training-correction",
+                "title": "Correction to the fictional account",
+                "excerpt": "Correction: the allegation of deliberate damage is withdrawn. कारण अज्ञात है। The cause remains unknown."
+              },
+              "intake": {
+                "method": "file",
+                "sourceSystem": "ruthless-training-import-v1",
+                "label": "Synthetic integration training batch",
+                "permissionNote": "Authored fictional material; attribution and uncertainty still require analyst review.",
+                "by": {
+                  "id": "person-asha",
+                  "name": "Asha (training analyst)"
+                },
+                "at": "2026-12-28T10:06:00.000Z",
+                "revision": 2
+              },
+              "origin": {
+                "group": "fictional-integration-original",
+                "basis": "Analyst assigned",
+                "note": ""
+              },
+              "corrections": [],
+              "replaces": "ev-1",
+              "replacedBy": null
+            }
+          ],
+          "decision": "request_changes"
+        }
+      }
+    },
+    "activity.case": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/activity"
+      },
+      "status": 200,
+      "response": {
+        "events": [
+          {
+            "seq": 12,
+            "at": "2026-12-28T10:31:00.000Z",
+            "by": {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)"
+            },
+            "action": "review.approved",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 5,
+            "summary": "Approved revision 5"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-28T10:29:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "case.submitted",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 5,
+            "summary": "Sent revision 5 for review"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-28T10:28:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "brief.saved",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 5,
+            "summary": "Saved revision 5"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-28T10:20:00.000Z",
+            "by": {
+              "id": "person-ravi",
+              "name": "Ravi (training reviewer)"
+            },
+            "action": "review.changes_requested",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 4,
+            "summary": "Requested changes to revision 4"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-28T10:15:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "case.submitted",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 4,
+            "summary": "Sent revision 4 for review"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-28T10:14:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "brief.saved",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 4,
+            "summary": "Saved revision 4"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-28T10:10:00.000Z",
+            "by": {
+              "id": "person-meera",
+              "name": "Meera (training admin)"
+            },
+            "action": "member.added",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": null,
+            "summary": "Gave Ravi (training reviewer) access"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-28T10:09:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "evidence.corrected",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 3,
+            "summary": "Corrected the origin of ev-2"
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-28T10:06:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "evidence.added",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 2,
+            "summary": "Added 3 records"
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-28T10:05:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "case.created",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 1,
+            "summary": "Created the case"
+          }
+        ],
+        "nextBefore": null
+      }
+    },
+    "activity.admin": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/activity?limit=2"
+      },
+      "status": 200,
+      "response": {
+        "events": [
+          {
+            "seq": 14,
+            "at": "2026-12-28T10:35:00.000Z",
+            "by": {
+              "id": "person-asha",
+              "name": "Asha (training analyst)"
+            },
+            "action": "access.denied",
+            "caseId": "case-7f3a91c2d4e5",
+            "revision": 5,
+            "summary": "Tried to review without permission"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-28T10:33:00.000Z",
+            "by": null,
+            "action": "session.failed",
+            "caseId": null,
+            "revision": null,
+            "summary": "Sign-in failed"
+          }
+        ],
+        "nextBefore": 13
+      }
+    },
+    "people.list": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/people"
+      },
+      "status": 200,
+      "response": {
+        "people": [
+          {
+            "id": "person-asha",
+            "name": "Asha (training analyst)",
+            "username": "asha",
+            "role": "analyst",
+            "active": true,
+            "mustChangePassword": false,
+            "createdAt": "2026-12-28T10:00:00.000Z",
+            "lastSignInAt": "2026-12-28T10:04:00.000Z"
+          },
+          {
+            "id": "person-meera",
+            "name": "Meera (training admin)",
+            "username": "meera",
+            "role": "admin",
+            "active": true,
+            "mustChangePassword": false,
+            "createdAt": "2026-12-28T10:00:00.000Z",
+            "lastSignInAt": "2026-12-28T10:04:00.000Z"
+          },
+          {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)",
+            "username": "ravi",
+            "role": "reviewer",
+            "active": true,
+            "mustChangePassword": false,
+            "createdAt": "2026-12-28T10:00:00.000Z",
+            "lastSignInAt": "2026-12-28T10:04:00.000Z"
+          }
+        ]
+      }
+    },
+    "people.create": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/people",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "username": "ravi",
+          "name": "Ravi (training reviewer)",
+          "role": "reviewer"
+        }
+      },
+      "status": 201,
+      "response": {
+        "person": {
+          "id": "person-ravi",
+          "name": "Ravi (training reviewer)",
+          "username": "ravi",
+          "role": "reviewer",
+          "active": true,
+          "mustChangePassword": true,
+          "createdAt": "2026-12-28T10:00:00.000Z",
+          "lastSignInAt": null
+        },
+        "temporaryPassword": "<shown once>"
+      }
+    },
+    "people.revoke": {
+      "request": {
+        "method": "PATCH",
+        "path": "/api/pilot/people/person-ravi",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "active": false
+        }
+      },
+      "status": 200,
+      "response": {
+        "person": {
+          "id": "person-ravi",
+          "name": "Ravi (training reviewer)",
+          "username": "ravi",
+          "role": "reviewer",
+          "active": false,
+          "mustChangePassword": false,
+          "createdAt": "2026-12-28T10:00:00.000Z",
+          "lastSignInAt": "2026-12-28T10:04:00.000Z"
+        }
+      }
+    },
+    "members.add": {
+      "request": {
+        "method": "PUT",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/members/person-ravi",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {}
+      },
+      "status": 200,
+      "response": {
+        "members": [
+          {
+            "id": "person-asha",
+            "name": "Asha (training analyst)",
+            "role": "analyst"
+          },
+          {
+            "id": "person-ravi",
+            "name": "Ravi (training reviewer)",
+            "role": "reviewer"
+          }
+        ]
+      }
+    },
+    "members.remove": {
+      "request": {
+        "method": "DELETE",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/members/person-ravi",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {}
+      },
+      "status": 200,
+      "response": {
+        "members": [
+          {
+            "id": "person-asha",
+            "name": "Asha (training analyst)",
+            "role": "analyst"
+          }
+        ]
+      }
+    },
+    "people.last-admin": {
+      "request": {
+        "method": "PATCH",
+        "path": "/api/pilot/people/person-meera",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "active": false
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "last_admin",
+        "message": "Make someone else an admin first."
+      }
+    },
+    "problem.signed-out": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 401,
+      "response": {
+        "error": "signed_out",
+        "message": "Sign in to continue."
+      }
+    },
+    "problem.password-change-required": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases"
+      },
+      "status": 403,
+      "response": {
+        "error": "password_change_required",
+        "message": "Choose a new password first."
+      }
+    },
+    "problem.forbidden": {
+      "note": "An analyst tried to review.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 403,
+      "response": {
+        "error": "forbidden",
+        "message": "Your role cannot do this."
+      }
+    },
+    "problem.own-work": {
+      "note": "A reviewer who edited this case earlier, as an analyst, tried to approve it.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/reviews",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {
+          "decision": "approve",
+          "feedback": "",
+          "sourcesConsidered": true
+        }
+      },
+      "status": 403,
+      "response": {
+        "error": "own_work",
+        "message": "You worked on this case, so someone else must review it."
+      }
+    },
+    "problem.access-removed": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5"
+      },
+      "status": 403,
+      "response": {
+        "error": "access_removed",
+        "message": "You no longer have access to this case."
+      }
+    },
+    "problem.not-found": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases/case-000000000000"
+      },
+      "status": 404,
+      "response": {
+        "error": "case_not_found",
+        "message": "This case does not exist, or you do not have access."
+      }
+    },
+    "problem.revision-conflict": {
+      "request": {
+        "method": "PUT",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"3\""
+        },
+        "body": {
+          "title": "Fictional pipeline incident",
+          "question": "What do the fictional reports support about the cause?",
+          "findings": [
+            {
+              "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+              "citations": [
+                {
+                  "evidenceId": "ev-1",
+                  "relation": "Context"
+                },
+                {
+                  "evidenceId": "ev-3",
+                  "relation": "Challenges"
+                }
+              ]
+            }
+          ],
+          "judgment": "A second analyst typed this at the same time.",
+          "confidence": "Low",
+          "uncertainty": "All three records trace back to one fictional desk."
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "revision_conflict",
+        "message": "Someone saved a newer version. Your text has not been saved.",
+        "current": {
+          "revision": 4,
+          "state": "draft",
+          "updatedAt": "2026-12-28T10:14:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          }
+        }
+      }
+    },
+    "problem.state-conflict": {
+      "request": {
+        "method": "PUT",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"4\""
+        },
+        "body": {
+          "title": "Fictional pipeline incident",
+          "question": "What do the fictional reports support about the cause?",
+          "findings": [
+            {
+              "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+              "citations": [
+                {
+                  "evidenceId": "ev-1",
+                  "relation": "Context"
+                },
+                {
+                  "evidenceId": "ev-3",
+                  "relation": "Challenges"
+                }
+              ]
+            }
+          ],
+          "judgment": "The reports do not establish a cause.",
+          "confidence": "Low",
+          "uncertainty": "All three records trace back to one fictional desk."
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "state_conflict",
+        "message": "This case is in review. Withdraw it before editing.",
+        "current": {
+          "revision": 4,
+          "state": "in_review",
+          "updatedAt": "2026-12-28T10:15:00.000Z",
+          "updatedBy": {
+            "id": "person-asha",
+            "name": "Asha (training analyst)"
+          }
+        }
+      }
+    },
+    "problem.revision-missing": {
+      "request": {
+        "method": "PUT",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/brief",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "title": "Fictional pipeline incident",
+          "question": "What do the fictional reports support about the cause?",
+          "findings": [
+            {
+              "text": "The first account alleged deliberate damage, and its publisher later withdrew that claim.",
+              "citations": [
+                {
+                  "evidenceId": "ev-1",
+                  "relation": "Context"
+                },
+                {
+                  "evidenceId": "ev-3",
+                  "relation": "Challenges"
+                }
+              ]
+            }
+          ],
+          "judgment": "The reports do not establish a cause.",
+          "confidence": "Low",
+          "uncertainty": "All three records trace back to one fictional desk."
+        }
+      },
+      "status": 428,
+      "response": {
+        "error": "revision_required",
+        "message": "Reload the case and try again."
+      }
+    },
+    "problem.unavailable": {
+      "request": {
+        "method": "GET",
+        "path": "/api/pilot/cases"
+      },
+      "status": 503,
+      "response": {
+        "error": "pilot_unavailable",
+        "message": "The pilot server has a problem. Nothing was changed."
+      }
+    },
+    "evidence.from-ray": {
+      "note": "Placeholder IDs. The real reply carries the whole case, shaped like evidence.from-file with training false and intake.method ray_feed. It is left empty here so that no made-up record looks real.",
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"1\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-0000000000000000000000000000000000000000",
+            "ray-1111111111111111111111111111111111111111"
+          ]
+        }
+      },
+      "status": 200,
+      "response": {
+        "intake": {
+          "added": [
+            {
+              "externalRecordId": "ray-0000000000000000000000000000000000000000",
+              "evidenceId": "ev-1"
+            }
+          ],
+          "alreadyHeld": [],
+          "missing": [
+            "ray-1111111111111111111111111111111111111111"
+          ]
+        },
+        "case": {}
+      }
+    },
+    "evidence.wrong-case-kind": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/cases/case-7f3a91c2d4e5/evidence/ray",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1",
+          "If-Match": "\"1\""
+        },
+        "body": {
+          "acknowledged": true,
+          "recordIds": [
+            "ray-0000000000000000000000000000000000000000"
+          ]
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "wrong_case_kind",
+        "message": "This is a training case. It accepts only made-up records."
+      }
+    },
+    "people.reset-password": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/people/person-ravi/password",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {}
+      },
+      "status": 200,
+      "response": {
+        "person": {
+          "id": "person-ravi",
+          "name": "Ravi (training reviewer)",
+          "username": "ravi",
+          "role": "reviewer",
+          "active": true,
+          "mustChangePassword": true,
+          "createdAt": "2026-12-28T10:00:00.000Z",
+          "lastSignInAt": "2026-12-28T10:04:00.000Z"
+        },
+        "temporaryPassword": "<shown once>"
+      }
+    },
+    "people.username-taken": {
+      "request": {
+        "method": "POST",
+        "path": "/api/pilot/people",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Ruthless-Pilot": "1"
+        },
+        "body": {
+          "username": "ravi",
+          "name": "Another person",
+          "role": "analyst"
+        }
+      },
+      "status": 409,
+      "response": {
+        "error": "username_taken",
+        "message": "That username is already in use."
+      }
+    }
+  }
+}
