@@ -408,8 +408,9 @@ kbd {
   white-space: nowrap;
 }
 
-#command-night {
-  margin-left: auto;
+#command-night { margin-left: auto; }
+#command-night,
+#command-fullscreen {
   min-height: 26px;
   height: 26px;
   padding: 0 9px;
@@ -423,8 +424,10 @@ kbd {
   text-transform: uppercase;
   white-space: nowrap;
 }
-#command-night:hover { border-color: var(--hud-accent); color: var(--hud-ink); }
-#command-night[aria-pressed="true"] {
+#command-night:hover,
+#command-fullscreen:hover { border-color: var(--hud-accent); color: var(--hud-ink); }
+#command-night[aria-pressed="true"],
+#command-fullscreen[aria-pressed="true"] {
   background: var(--hud-accent);
   border-color: var(--hud-accent);
   color: var(--hud-on-accent);
@@ -1454,6 +1457,7 @@ dialog .checkline {
   .workspace > header > span:first-of-type,
   .hud-desk-tag { display: none; }
   #command-menu { min-height: 32px; padding: 4px 8px; font-size: 0.68rem; }
+  #command-fullscreen { display: none; }
   #command-night { min-height: 32px; height: 32px; padding: 0 7px; font-size: 0.62rem; }
   #command-search { min-height: 32px; height: 32px; padding: 0 7px; gap: 5px; }
   #command-search span { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }

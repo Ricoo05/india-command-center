@@ -16,6 +16,13 @@ if(rail&&header){
   applyNight(startNight);
   nightBtn.addEventListener('click',()=>applyNight(!document.documentElement.hasAttribute('data-night')));
   header.append(nightBtn);
+  if(document.fullscreenEnabled){
+    const full=document.createElement('button');full.id='command-fullscreen';full.type='button';full.textContent='Full screen';
+    const sync=()=>{const on=!!document.fullscreenElement;full.setAttribute('aria-pressed',String(on));full.title=on?'Leave full screen (Esc)':'Full screen';};
+    sync();document.addEventListener('fullscreenchange',sync);
+    full.addEventListener('click',()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});});
+    header.append(full);
+  }
   const launch=document.createElement('button');launch.id='command-search';launch.innerHTML='<span>Jump to workspace</span><kbd>Ctrl K</kbd>';header.append(launch);
   function syncView(){const active=rail.querySelector('.nav.active');document.body.dataset.activeView=active?.dataset.view||'';}
   syncView();

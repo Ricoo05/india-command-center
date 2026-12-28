@@ -2093,7 +2093,8 @@ input[type="checkbox"] {
   .hud-cell.hud-badge-btn { display: none; }
   .hud-mobile-toggle { min-height: 38px; padding: 0 8px; }
   .hud-keys > button { min-height: 38px; padding: 0 7px; }
-  .hud-keys > .hud-night-btn span { display: none; }
+  .hud-keys > .hud-night-btn span,
+  .hud-keys > .hud-fullscreen-btn { display: none; }
 
   .top-command.hud-ribbon .location-search {
     order: 10;

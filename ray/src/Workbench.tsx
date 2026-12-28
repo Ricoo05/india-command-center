@@ -8,7 +8,7 @@ import { CameraExplorer } from './workbench/CameraExplorer';
 import { EventExplorer } from './workbench/EventExplorer';
 import { IncidentDesk, IncidentDetails, initialIncidentFilters, matchesIncident, useIncidents } from './workbench/IncidentDesk';
 import { incidentCategories, type IncidentReport } from '../shared/incidents';
-import { Dialog, EmptyState, FullscreenButton, ResizeHandle } from './workbench/Chrome';
+import { AppFullscreenButton, Dialog, EmptyState, FullscreenButton, ResizeHandle } from './workbench/Chrome';
 import { distanceKm, englishLocation, freshness, locationSchema, parseCoordinates, type Feed, type Location, type Observation } from '../shared/model';
 import type { EvidenceReference } from '../shared/investigation';
 import type { PublicCamera } from '../shared/camera';
@@ -250,6 +250,7 @@ export function Workbench(){
     <button type="button" title="Notifications" aria-label="Notifications" onClick={()=>{globalUpdates.markRead();setDialog('Global Updates');}}><Bell size={15}/>{globalUpdates.unread>0&&<span className="notification-count">{globalUpdates.unread>99?'99+':globalUpdates.unread}</span>}</button>
     <button type="button" title="Command palette (Ctrl K)" aria-label="Command palette" onClick={()=>setDialog('Command palette')}><Command size={15}/></button>
     <button type="button" title="Settings" aria-label="Settings" onClick={()=>setDialog('Settings')}><Settings size={15}/></button>
+    <AppFullscreenButton/>
     <button type="button" className="hud-insp-btn" title="Show or hide the inspector" aria-label="Inspector panel" aria-pressed={layout.inspector} onClick={()=>patchLayout({inspector:!layout.inspector})}><PanelRightOpen size={15}/></button>
    </div>
   </header>

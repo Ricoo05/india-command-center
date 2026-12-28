@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { X, GripVertical, Maximize2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { X, GripVertical, Maximize, Maximize2, Minimize } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export function EmptyState({title,children,action}:{title:string;children:ReactNode;action?:ReactNode}) {
@@ -13,5 +13,11 @@ export function Dialog({title,children,onClose}:{title:string;children:ReactNode
 export function ResizeHandle({side,value,onChange}:{side:'left'|'right';value:number;onChange:(value:number)=>void}) {
   const start=useRef({x:0,width:value});
   return <div className="resize-handle" role="separator" aria-label={`Resize ${side==='left'?'source browser':'inspector'}`} aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={value} tabIndex={0} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();onChange(Math.max(280,Math.min(520,value+(e.key==='ArrowRight'?16:-16)*(side==='left'?1:-1))));}}} onPointerDown={e=>{start.current={x:e.clientX,width:value};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))onChange(Math.max(280,Math.min(520,start.current.width+(e.clientX-start.current.x)*(side==='left'?1:-1))));}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}><GripVertical size={12}/></div>;
+}
+// The whole app, with its top bar. FullscreenButton below shows one workspace only.
+export function AppFullscreenButton(){
+  const [on,setOn]=useState(false);
+  useEffect(()=>{const sync=()=>setOn(!!document.fullscreenElement);document.addEventListener('fullscreenchange',sync);return()=>document.removeEventListener('fullscreenchange',sync);},[]);
+  return <button type="button" className="hud-fullscreen-btn" title={on?'Leave full screen (Esc)':'Full screen'} aria-label="Full screen" aria-pressed={on} onClick={()=>{void (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});}}>{on?<Minimize size={15}/>:<Maximize size={15}/>}</button>;
 }
 export function FullscreenButton({target,label='Fullscreen workspace'}:{target:React.RefObject<HTMLElement|null>;label?:string}){return <button title={label} aria-label={label} onClick={()=>{void (document.fullscreenElement?document.exitFullscreen():target.current?.requestFullscreen())?.catch(()=>{});}}><Maximize2 size={16}/></button>;}

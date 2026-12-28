@@ -59,4 +59,13 @@ test('research briefs save, restore, enforce counts and export actual draft refe
  await page.goto('/');await page.getByRole('button',{name:'Research Briefs',exact:true}).click();await page.getByLabel('Brief title',{exact:true}).fill('V2 browser test brief');await page.getByLabel('Post 1 text').fill('Source reports an event. Details remain unverified.');await page.getByLabel('What is uncertain?').fill('Independent corroboration pending.');await page.getByRole('button',{name:'Add post to thread'}).click();await page.getByLabel('Post 2 text').fill('a'.repeat(281));await expect(page.getByRole('button',{name:'Copy post 2',exact:true})).toBeDisabled();await page.getByLabel('Post 2 text').fill('Follow-up research is needed.');await page.getByRole('button',{name:'Save draft',exact:true}).click();await expect(page.locator('.brief-footer [role=status]')).toContainText('Draft saved locally');
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export research brief'}).click();expect((await download).suggestedFilename()).toBe('omnis-research-brief.md');await page.getByRole('button',{name:'Close dialog'}).click();await page.reload();await page.getByRole('button',{name:'Research Briefs',exact:true}).click();await expect(page.getByLabel('Brief title',{exact:true})).toHaveValue('V2 browser test brief');await expect(page.getByLabel('Post 2 text')).toHaveValue('Follow-up research is needed.');await expect(page.getByRole('link',{name:'Open X manually'})).toHaveAttribute('href','https://x.com/compose/post');await page.screenshot({path:'docs/v2-brief-composer.png',animations:'disabled'});
 });
-
+test('full screen covers the whole app, keeps dialogs usable and can be left again',async({page})=>{
+  await page.goto('/');const button=page.getByRole('button',{name:'Full screen',exact:true});
+  await expect(button).toHaveAttribute('aria-pressed','false');await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','true');
+  expect(await page.evaluate(()=>document.fullscreenElement===document.documentElement)).toBe(true);
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toBeHidden();
+  if(await page.evaluate(()=>!!document.fullscreenElement))await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','false');
+});
