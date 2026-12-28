@@ -41,12 +41,26 @@ This lists what the pilot had to do, how each goal was checked, and what is stil
 
 GitHub runs the unit tests on every change. The browser and live checks were run by hand on Windows with Edge. [Ray's README](../ray/README.md) lists the ones that are part of this project.
 
+## Security and accessibility review of the local pilot
+
+Reviewed the pilot from `e05da40` with disposable accounts, cases and databases. The changes below apply to the review branch. Independent agency acceptance is still open.
+
+| Area | Evidence and changes |
+| --- | --- |
+| Session and case privacy | Reviewed expiry, cookie settings, role and membership checks, concurrent writes and approval rules. Added a check for browser history restoration. A simulated persisted page now clears case content and checks the session again on return. API responses also restrict framing and referrers. |
+| Credentials and evidence | Temporary passwords now require explicit reveal outside live announcements. Hiding the tab conceals them, and leaving People & access clears them. The evidence page uses the same HTTPS and credential restrictions as import validation. |
+| Data recovery | The local server suite covers approved revision fingerprints, audit integrity, restore during concurrent work, incomplete backups and omission of passwords, sessions and keys from backup copies. Agency recovery times and off-device custody still need a rehearsal. |
+| Keyboard and screen layout | Fixed admin navigation semantics, returning to loaded history, tab relationships, hidden controls under the header, brief error descriptions and badge overflow. In Edge, a keyboard-only reviewer exercised sign-in, case navigation, tabs, password dialog, focus return and sign-out at 640 × 400 with forced colors and reduced motion. |
+| Automated checks | axe-core 4.14.1 reported zero violations for the selected WCAG A and AA rules across 18 pilot screens and dialogs in two themes. At 320 CSS pixels the same 18 views had no page-level horizontal overflow. Screen reader speech, analyst usability and full WCAG conformance remain unverified. |
+
+Review references include [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [WCAG 2.2](https://www.w3.org/TR/WCAG22/), the [WAI tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) and [WAI evaluation guidance](https://www.w3.org/WAI/test-evaluate/).
+
 ## Still open before agency use
 
 These cannot be settled by the people who built it.
 
-1. **Independent security review.** [The server guide](../ruthless/backend/PILOT.md#for-the-independent-security-review) lists where to look.
-2. **Independent accessibility review**, with a screen reader and people who do this work.
+1. **Independent security sign-off.** Review the deployed configuration, account ownership, temporary password lifetime, readable metadata and off-device audit records. The desktop app has no sign-in. Keep it outside the agency service. [Server review scope](../ruthless/backend/PILOT.md#for-the-independent-security-review)
+2. **Independent accessibility sign-off.** Have analysts and reviewers use an agency-supported screen reader for evidence comparison, citations, errors, expiry and draft recovery, approval and export. Record barriers and retest fixes.
 3. **Hosting.** The pilot runs on one computer. Shared use needs HTTPS, a proper host and the agency's own sign-in with a second factor.
 4. **The key.** Someone must be named to hold it, with a plan for replacing it.
 5. **Keeping and deleting records.** See the proposal below.

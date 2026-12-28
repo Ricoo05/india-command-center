@@ -204,7 +204,7 @@ export function safeHttpUrl(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return '';
   try {
     const parsed = new URL(raw.trim());
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
       return parsed.href;
     }
     return '';
