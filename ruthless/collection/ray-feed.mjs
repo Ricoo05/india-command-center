@@ -111,6 +111,25 @@ export function rayReviewURL(source, port) {
   return `http://127.0.0.1:${port}/#review=${id}`;
 }
 
+export async function fetchRayFeed(port) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error();
+  const response = await fetch(`http://127.0.0.1:${port}/api/ruthless/feed`, {
+    redirect:'error', signal: AbortSignal.timeout(21000),
+  });
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) throw Error();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > 2_000_000) throw Error();
+    chunks.push(chunk);
+  }
+  const feed = prepareRayFeed(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+  return {feed, briefing:buildRayBriefing(feed)};
+}
+export const feedReply = ({feed, briefing}, port) => ({records:feed.records, sources:feed.sources, omitted:feed.omitted, port,
+  retrievedAt:feed.retrievedAt, links:feed.links, news:feed.news, briefing, handoff:feed.handoff, earlyWarning:feed.earlyWarning});
+
 // Only the public feed is shared. Clients cannot supply a host, path or headers.
 export async function rayFeed(req, res, origin) {
   if (req.method === 'GET' && req.url.startsWith('/open-in-ray?')) {
@@ -138,23 +157,8 @@ export async function rayFeed(req, res, origin) {
   }
   const port = Number(process.env.RAY_FEED_PORT ?? 4173);
   try {
-    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error();
-    const response = await fetch(`http://127.0.0.1:${port}/api/ruthless/feed`, {
-      redirect:'error', signal: AbortSignal.timeout(21000),
-    });
-    if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) throw Error();
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of response.body) {
-      size += chunk.length;
-      if (size > 2_000_000) throw Error();
-      chunks.push(chunk);
-    }
-    const feed = prepareRayFeed(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-    const briefing = buildRayBriefing(feed);
-    if (report) return send(200, formatRayHealth(feed, briefing));
-    return send(200, {records:feed.records, sources:feed.sources, omitted:feed.omitted, port,
-      retrievedAt:feed.retrievedAt, links:feed.links, news:feed.news, briefing, handoff:feed.handoff, earlyWarning:feed.earlyWarning});
+    const latest = await fetchRayFeed(port);
+    return send(200, report ? formatRayHealth(latest.feed, latest.briefing) : feedReply(latest, port));
   } catch {
     return send(503, {error:'Ray is unavailable. Check the Ray server and RAY_FEED_PORT or import a downloaded file.'});
   }
