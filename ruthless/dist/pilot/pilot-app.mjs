@@ -44,11 +44,21 @@ const alertEl = document.getElementById('pilot-alert');
 const modalHost = document.getElementById('pilot-modal-host');
 
 const drafts = createDraftStore();
+let activeQueueRefresh = null;
 
 const app = {
   mode: 'boot', // boot | unavailable | not_offered | sign_in | must_change_password | app
   nightOps: false,
   session: null, // { person, mustChangePassword, idleExpiresAt, expiresAt }
+  sessionEpoch: 0,
+  viewEpoch: 0,
+  casesEpoch: 0,
+  revEpoch: 0,
+  inspectRevEpoch: 0,
+  caseActivityEpoch: 0,
+  peopleEpoch: 0,
+  sysActEpoch: 0,
+  pendingSignOut: null,
   notice: null, // { kind: 'ok'|'warn'|'error'|'info', title, message }
   screen: 'cases', // cases | case | people | activity
   caseTab: 'brief', // brief | evidence | history | export
@@ -58,6 +68,7 @@ const app = {
   casesError: null,
   queueFilters: { search: '', state: '', assignment: '', kind: '' },
   // Open case state
+  openCaseId: null,
   openCase: null,
   openCaseLoading: false,
   openCaseError: null,
@@ -121,15 +132,69 @@ function setNightOps(on) {
   else document.documentElement.removeAttribute('data-night');
 }
 
-function setNotice(kind, title, message) {
-  app.notice = message || title ? { kind, title, message } : null;
+function setNotice(kind, title, message, { caseId = null } = {}) {
+  app.notice = message || title ? { kind, title, message, caseId } : null;
   if (message || title) {
     announce(`${title ? title + ': ' : ''}${message || ''}`, { urgent: kind === 'error' || kind === 'warn' });
   }
 }
 
-function clearCaseMemory() {
+function captureRequestContext(caseId = null) {
+  return {
+    sessionEpoch: app.sessionEpoch,
+    personId: app.session?.person?.id || null,
+    viewEpoch: app.viewEpoch,
+    caseId: caseId ?? app.openCaseId ?? app.openCase?.id ?? null,
+  };
+}
+
+function isSameSession(ctx) {
+  return (
+    app.mode === 'app' &&
+    app.sessionEpoch === ctx.sessionEpoch &&
+    Boolean(ctx.personId) &&
+    app.session?.person?.id === ctx.personId
+  );
+}
+
+function isSameSessionAnyMode(ctx) {
+  return (
+    app.sessionEpoch === ctx.sessionEpoch &&
+    Boolean(ctx.personId) &&
+    app.session?.person?.id === ctx.personId
+  );
+}
+
+function isSameCase(ctx) {
+  return (
+    isSameSession(ctx) &&
+    app.screen === 'case' &&
+    app.viewEpoch === ctx.viewEpoch &&
+    Boolean(ctx.caseId) &&
+    app.openCaseId === ctx.caseId
+  );
+}
+
+function advanceSession() {
+  app.sessionEpoch += 1;
+  app.viewEpoch += 1;
+  app.casesEpoch += 1;
+  app.revEpoch += 1;
+  app.inspectRevEpoch += 1;
+  app.caseActivityEpoch += 1;
+  app.peopleEpoch += 1;
+  app.sysActEpoch += 1;
+  return app.sessionEpoch;
+}
+
+function clearCaseMemory({ bumpView = true } = {}) {
+  if (bumpView) app.viewEpoch += 1;
+  app.revEpoch += 1;
+  app.inspectRevEpoch += 1;
+  app.caseActivityEpoch += 1;
+  app.openCaseId = null;
   app.openCase = null;
+  app.openCaseLoading = false;
   app.openCaseError = null;
   app.draftBrief = null;
   app.briefDirty = false;
@@ -141,6 +206,7 @@ function clearCaseMemory() {
   app.reviewError = null;
   app.reopenReason = '';
   app.reopenError = null;
+  app.actionBusy = false;
   app.actionError = null;
   app.revisions = [];
   app.revisionsLoadedFor = null;
@@ -200,12 +266,17 @@ function closeActiveDialogs() {
 
 /**
  * Central handler for session/permission failures returned by any endpoint.
- * Returns true if the error transitioned app state and caller should stop.
+ * Returns true if the error transitioned app state (or was from a stale session/case)
+ * and caller should stop.
  */
-function handleCommonErrors(res) {
+function handleCommonErrors(res, ctx = null) {
   const code = res.error?.error;
   if (res.status === 401 || code === 'signed_out' || code === 'session_ended') {
+    if (ctx && !isSameSessionAnyMode(ctx)) {
+      return true;
+    }
     const saved = stashUnsavedForSessionEnd();
+    advanceSession();
     closeActiveDialogs();
     app.session = null;
     clearAllSessionData();
@@ -220,7 +291,11 @@ function handleCommonErrors(res) {
     return true;
   }
   if (res.status === 403 && code === 'password_change_required') {
+    if (ctx && !isSameSessionAnyMode(ctx)) {
+      return true;
+    }
     stashUnsavedForSessionEnd();
+    advanceSession();
     closeActiveDialogs();
     if (app.session) app.session.mustChangePassword = true;
     app.mode = 'must_change_password';
@@ -229,6 +304,9 @@ function handleCommonErrors(res) {
     return true;
   }
   if (res.status === 403 && code === 'access_removed') {
+    if (ctx && !isSameCase(ctx)) {
+      return true;
+    }
     const personId = app.session?.person?.id;
     const caseId = app.openCase?.id;
     if (personId && caseId) {
@@ -277,9 +355,11 @@ function showDialog({ title, body, labelledBy = 'pilot-dlg-title', opener = null
    Session Bootstrap & Auth Actions
    ========================================================================== */
 async function bootstrap() {
+  const bootEpoch = app.sessionEpoch;
   app.mode = 'boot';
   render();
   const res = await pilotRequest('/api/pilot/session');
+  if (app.sessionEpoch !== bootEpoch) return;
   if (!res.ok) {
     if (res.status === 404) {
       app.mode = 'not_offered';
@@ -305,6 +385,7 @@ async function bootstrap() {
 }
 
 function applySignedInSession(data) {
+  advanceSession();
   const person = data.person;
   // Drop unsaved text belonging to any other person immediately.
   drafts.clearForOtherPerson(person.id);
@@ -330,11 +411,18 @@ function applySignedInSession(data) {
 async function handleSignIn(username, password, formErrorEl, submitBtn) {
   submitBtn.disabled = true;
   formErrorEl.textContent = '';
+  const signInEpoch = app.sessionEpoch;
+  if (app.pendingSignOut) {
+    await app.pendingSignOut;
+    app.pendingSignOut = null;
+    if (app.sessionEpoch !== signInEpoch) return;
+  }
   const res = await pilotRequest('/api/pilot/session', {
     method: 'POST',
     body: { username: username.trim(), password },
   });
   submitBtn.disabled = false;
+  if (app.sessionEpoch !== signInEpoch) return;
   if (!res.ok) {
     if (res.error?.error === 'too_many_attempts') {
       const secs = Number(res.error?.retryAfterSeconds || 0);
@@ -367,14 +455,16 @@ async function handleChangePassword(currentPassword, newPassword, confirmPasswor
     errorEl.textContent = 'New password confirmation does not match.';
     return;
   }
+  const ctx = captureRequestContext();
   submitBtn.disabled = true;
   const res = await pilotRequest('/api/pilot/password', {
     method: 'POST',
     body: { currentPassword, newPassword },
   });
   submitBtn.disabled = false;
+  if (!isSameSessionAnyMode(ctx)) return;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     errorEl.textContent = res.error?.message || 'Could not change password.';
     announce(errorEl.textContent, { urgent: true });
     return;
@@ -397,8 +487,8 @@ async function handleChangePassword(currentPassword, newPassword, confirmPasswor
 }
 
 async function handleSignOut() {
-  await pilotRequest('/api/pilot/session', { method: 'DELETE', body: {} });
-  // Explicit sign-out always clears all in-memory drafts and case data.
+  // Invalidate epochs and wipe all in-memory data immediately so held replies cannot restore anything.
+  advanceSession();
   drafts.clearAll();
   closeActiveDialogs();
   app.session = null;
@@ -406,19 +496,29 @@ async function handleSignOut() {
   app.mode = 'sign_in';
   setNotice('info', 'Signed out', 'Your session ended and all case content and unsaved text were cleared from this tab.');
   render({ focusId: 'pilot-username' });
+  const req = pilotRequest('/api/pilot/session', { method: 'DELETE', body: {} });
+  app.pendingSignOut = req;
+  await req;
+  if (app.pendingSignOut === req) app.pendingSignOut = null;
 }
 
 /* ==========================================================================
    Data Loaders
    ========================================================================== */
 async function loadCases() {
+  const ctx = captureRequestContext();
+  const myCasesEpoch = ++app.casesEpoch;
   app.casesLoading = true;
   app.casesError = null;
   render();
   const res = await pilotRequest('/api/pilot/cases');
+  if (!isSameSession(ctx) || app.casesEpoch !== myCasesEpoch) {
+    if (!res.ok && res.status === 401) handleCommonErrors(res, ctx);
+    return;
+  }
   app.casesLoading = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.casesError = res.error?.message || 'Could not load cases.';
     render();
     return;
@@ -428,24 +528,73 @@ async function loadCases() {
 }
 
 async function openCaseById(caseId, { preserveConflict = false, keepTab = false } = {}) {
+  const prevOpen = app.openCase;
+  const savedConflict = preserveConflict ? app.conflict : null;
+  const savedOutdated = preserveConflict ? app.outdatedDraft : null;
+  const savedRestored = preserveConflict ? app.restoredFromSession : false;
+  const savedIntake = preserveConflict ? app.lastIntake : null;
+  const savedOffending = preserveConflict ? app.offendingRecordIds : new Set();
+
+  app.viewEpoch += 1;
+  app.revEpoch += 1;
+  app.inspectRevEpoch += 1;
+  app.caseActivityEpoch += 1;
   app.screen = 'case';
+  app.openCaseId = caseId;
   app.openCaseLoading = true;
   app.openCaseError = null;
+  app.actionBusy = false;
   if (!keepTab) app.caseTab = 'brief';
-  if (!preserveConflict) {
+  if (!preserveConflict || prevOpen?.id !== caseId) {
+    app.openCase = null;
+    app.draftBrief = null;
+    app.briefDirty = false;
+    app.briefFieldErrors = {};
+    app.reviewDraft = { decision: '', feedback: '', sourcesConsidered: false };
+    app.reviewError = null;
+    app.reopenReason = '';
+    app.reopenError = null;
     app.conflict = null;
     app.outdatedDraft = null;
     app.restoredFromSession = false;
     app.actionError = null;
+    if (app.notice?.caseId && app.notice.caseId !== caseId) {
+      app.notice = null;
+    }
     app.lastIntake = null;
     app.offendingRecordIds = new Set();
+    app.revisions = [];
+    app.revisionsLoadedFor = null;
+    app.revisionsError = null;
+    app.inspectedRevision = null;
+    app.caseActivity = [];
+    app.caseActivityNextBefore = null;
+    app.caseActivityLoadedFor = null;
+    app.caseActivityError = null;
+  } else {
+    app.conflict = savedConflict;
+    app.outdatedDraft = savedOutdated;
+    app.restoredFromSession = savedRestored;
+    app.lastIntake = savedIntake;
+    app.offendingRecordIds = savedOffending;
   }
+  const ctx = captureRequestContext(caseId);
   render();
 
   const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(caseId)}`);
+  if (!res.ok && (res.status === 401 || res.error?.error === 'signed_out' || res.error?.error === 'session_ended' || res.error?.error === 'password_change_required')) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (res.ok && res.data?.case) {
+    syncCaseRowInQueue(res.data.case);
+  }
+  if (!isSameCase(ctx)) return;
+
   app.openCaseLoading = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.openCase = null;
     app.openCaseError = res.error?.message || 'Could not open this case.';
     render();
@@ -477,6 +626,7 @@ async function openCaseById(caseId, { preserveConflict = false, keepTab = false 
   if (app.caseTab === 'history') {
     await Promise.all([loadRevisions(nextCase.id), loadCaseActivity(nextCase.id)]);
   }
+  if (!isSameCase(ctx)) return;
   render();
 }
 
@@ -521,10 +671,17 @@ function restoreOrFlagSavedDrafts(caseObj) {
 }
 
 async function loadRevisions(caseId) {
+  const ctx = captureRequestContext(caseId);
+  const myRevEpoch = ++app.revEpoch;
   app.revisionsError = null;
   const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(caseId)}/revisions`);
+  if (!res.ok && (res.status === 401 || res.error?.error === 'signed_out' || res.error?.error === 'session_ended' || res.error?.error === 'password_change_required')) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameCase(ctx) || app.revEpoch !== myRevEpoch) return;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.revisionsError = res.error?.message || 'Could not load revisions.';
     render();
     return;
@@ -535,9 +692,16 @@ async function loadRevisions(caseId) {
 }
 
 async function inspectRevision(caseId, revNum) {
+  const ctx = captureRequestContext(caseId);
+  const myInspectEpoch = ++app.inspectRevEpoch;
   const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(caseId)}/revisions/${encodeURIComponent(revNum)}`);
+  if (!res.ok && (res.status === 401 || res.error?.error === 'signed_out' || res.error?.error === 'session_ended' || res.error?.error === 'password_change_required')) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameCase(ctx) || app.inspectRevEpoch !== myInspectEpoch) return;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.revisionsError = res.error?.message || 'Could not open revision.';
     render();
     return;
@@ -547,11 +711,18 @@ async function inspectRevision(caseId, revNum) {
 }
 
 async function loadCaseActivity(caseId, { before = null } = {}) {
+  const ctx = captureRequestContext(caseId);
+  const myActEpoch = ++app.caseActivityEpoch;
   app.caseActivityError = null;
   const qs = before !== null ? `?before=${encodeURIComponent(before)}&limit=100` : '?limit=100';
   const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(caseId)}/activity${qs}`);
+  if (!res.ok && (res.status === 401 || res.error?.error === 'signed_out' || res.error?.error === 'session_ended' || res.error?.error === 'password_change_required')) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameCase(ctx) || app.caseActivityEpoch !== myActEpoch) return;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.caseActivityError = res.error?.message || 'Could not load activity.';
     render();
     return;
@@ -568,40 +739,56 @@ async function loadCaseActivity(caseId, { before = null } = {}) {
 }
 
 async function loadPeople({ quiet = false } = {}) {
+  const ctx = captureRequestContext();
+  const myPeopleEpoch = ++app.peopleEpoch;
   if (!quiet) {
     app.peopleLoading = true;
     app.peopleError = null;
     render();
   }
   const res = await pilotRequest('/api/pilot/people');
+  if (!res.ok && (res.status === 401 || res.error?.error === 'signed_out' || res.error?.error === 'session_ended' || res.error?.error === 'password_change_required')) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx) || app.peopleEpoch !== myPeopleEpoch) return;
   app.peopleLoading = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.peopleError = res.error?.message || 'Could not load accounts.';
-    render();
+    if (app.screen === 'people') render();
     return;
   }
   app.people = Array.isArray(res.data?.people) ? res.data.people : [];
-  render();
+  if (app.screen === 'people' || (app.screen === 'case' && app.session?.person?.role === 'admin')) {
+    render();
+  }
 }
 
 async function loadSystemActivity({ before = null } = {}) {
+  const ctx = captureRequestContext();
+  const mySysActEpoch = ++app.sysActEpoch;
   app.systemActivityLoading = true;
   app.systemActivityError = null;
   render();
   const qs = before !== null ? `?before=${encodeURIComponent(before)}&limit=50` : '?limit=50';
   const res = await pilotRequest(`/api/pilot/activity${qs}`);
+  if (!res.ok && (res.status === 401 || res.error?.error === 'signed_out' || res.error?.error === 'session_ended' || res.error?.error === 'password_change_required')) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx) || app.sysActEpoch !== mySysActEpoch) return;
   app.systemActivityLoading = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.systemActivityError = res.error?.message || 'Could not load activity log.';
-    render();
+    if (app.screen === 'activity') render();
     return;
   }
   const events = Array.isArray(res.data?.events) ? res.data.events : [];
   app.systemActivity = before !== null ? [...app.systemActivity, ...events] : events;
   app.systemActivityNextBefore = res.data?.nextBefore ?? null;
-  render();
+  if (app.screen === 'activity') render();
 }
 
 /* ==========================================================================
@@ -619,10 +806,47 @@ function captureConflict(res, source) {
   announce(app.conflict.message, { urgent: true });
 }
 
+function syncCaseRowInQueue(caseObj) {
+  if (!caseObj || typeof caseObj !== 'object' || !caseObj.id) return false;
+  const idx = app.cases.findIndex(c => c.id === caseObj.id);
+  if (idx < 0) return false;
+  app.cases[idx] = {
+    ...app.cases[idx],
+    title: caseObj.title ?? app.cases[idx].title,
+    training: caseObj.training ?? app.cases[idx].training,
+    state: caseObj.state ?? app.cases[idx].state,
+    version: caseObj.version ?? app.cases[idx].version,
+    revision: caseObj.revision ?? app.cases[idx].revision,
+    approvedRevision: caseObj.approvedRevision !== undefined ? caseObj.approvedRevision : app.cases[idx].approvedRevision,
+    submission: caseObj.submission !== undefined ? caseObj.submission : app.cases[idx].submission,
+    reviewBlocked: caseObj.reviewBlocked !== undefined ? caseObj.reviewBlocked : app.cases[idx].reviewBlocked,
+    updatedAt: caseObj.updatedAt ?? app.cases[idx].updatedAt,
+    updatedBy: caseObj.updatedBy ?? app.cases[idx].updatedBy,
+    lastChange: caseObj.lastChange ?? app.cases[idx].lastChange,
+    members: Array.isArray(caseObj.members) ? caseObj.members : app.cases[idx].members,
+  };
+  if (app.screen === 'cases' && typeof activeQueueRefresh === 'function') {
+    activeQueueRefresh();
+  }
+  return true;
+}
+
+function isAuthInterruption(res) {
+  const code = res.error?.error;
+  return (
+    !res.ok &&
+    (res.status === 401 ||
+      code === 'signed_out' ||
+      code === 'session_ended' ||
+      (res.status === 403 && code === 'password_change_required'))
+  );
+}
+
 function updateOpenCaseFromReply(caseObj, { keepBrief = false } = {}) {
   if (!caseObj || typeof caseObj !== 'object' || !caseObj.id) {
     return false;
   }
+  app.openCaseId = caseObj.id;
   app.openCase = caseObj;
   app.conflict = null;
   app.outdatedDraft = null;
@@ -640,42 +864,43 @@ function updateOpenCaseFromReply(caseObj, { keepBrief = false } = {}) {
   // Invalidate cached history so next visit fetches fresh rows.
   app.revisionsLoadedFor = null;
   app.caseActivityLoadedFor = null;
-  // Also refresh summary in queue list if loaded.
-  const idx = app.cases.findIndex(c => c.id === caseObj.id);
-  if (idx >= 0) {
-    app.cases[idx] = {
-      ...app.cases[idx],
-      state: caseObj.state,
-      version: caseObj.version,
-      revision: caseObj.revision,
-      approvedRevision: caseObj.approvedRevision,
-      submission: caseObj.submission,
-      reviewBlocked: caseObj.reviewBlocked,
-      updatedAt: caseObj.updatedAt,
-      updatedBy: caseObj.updatedBy,
-      lastChange: caseObj.lastChange,
-      members: caseObj.members,
-    };
-  }
+  syncCaseRowInQueue(caseObj);
   return true;
 }
 
-async function applyMemberChange(c, res, successTitle, successMessage) {
+async function applyMemberChange(c, res, successTitle, successMessage, ctx) {
+  if (!isSameSession(ctx)) return;
   const nextVersion = typeof res.data?.version === 'string' && res.data.version ? res.data.version : c.version;
   const nextMembers = Array.isArray(res.data?.members) ? res.data.members : c.members;
   const merged = { ...c, version: nextVersion, members: nextMembers };
-  updateOpenCaseFromReply(merged);
-  setNotice('ok', successTitle, successMessage);
-  render({ focusId: 'pilot-member-add-select' });
+
+  syncCaseRowInQueue(merged);
+  if (isSameCase(ctx)) {
+    updateOpenCaseFromReply(merged);
+    setNotice('ok', successTitle, successMessage, { caseId: ctx.caseId });
+    render({ focusId: 'pilot-member-add-select' });
+  }
 
   // Reload the case so the Updated line reflects the server's new timestamp, actor, and action.
   const refetch = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(c.id)}`);
+  if (isAuthInterruption(refetch)) {
+    handleCommonErrors(refetch, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+
   if (!refetch.ok) {
-    if (handleCommonErrors(refetch)) return;
-    setNotice('ok', successTitle, `${successMessage} Case details could not be refreshed yet.`);
+    if (!isSameCase(ctx)) return;
+    if (handleCommonErrors(refetch, ctx)) return;
+    setNotice('ok', successTitle, `${successMessage} Case details could not be refreshed yet.`, { caseId: ctx.caseId });
     render({ focusId: 'pilot-member-add-select' });
     return;
   }
+  if (refetch.data?.case) {
+    syncCaseRowInQueue(refetch.data.case);
+  }
+  if (!isSameCase(ctx)) return;
+
   if (refetch.data?.case) {
     updateOpenCaseFromReply(refetch.data.case);
   }
@@ -686,19 +911,30 @@ async function applyMemberChange(c, res, successTitle, successMessage) {
 
 async function saveBrief() {
   if (!app.openCase || !app.draftBrief) return;
+  const ctx = captureRequestContext(app.openCase.id);
+  const version = app.openCase.version;
   app.actionBusy = true;
   app.actionError = null;
   app.briefFieldErrors = {};
   render();
   const payload = normalizeBrief(app.draftBrief);
-  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/brief`, {
+  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(ctx.caseId)}/brief`, {
     method: 'PUT',
-    ifMatch: app.openCase.version,
+    ifMatch: version,
     body: payload,
   });
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (res.ok && res.data?.case) {
+    syncCaseRowInQueue(res.data.case);
+  }
+  if (!isSameCase(ctx)) return;
   app.actionBusy = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     if (res.status === 409 && (res.error?.error === 'version_conflict' || res.error?.error === 'state_conflict' || res.error?.error === 'nothing_changed')) {
       captureConflict(res, 'brief');
     } else if (res.status === 400 && res.error?.field) {
@@ -711,7 +947,7 @@ async function saveBrief() {
     return;
   }
   updateOpenCaseFromReply(res.data.case);
-  setNotice('ok', 'Draft saved', `Saved as revision ${app.openCase.revision}.`);
+  setNotice('ok', 'Draft saved', `Saved as revision ${app.openCase.revision}.`, { caseId: ctx.caseId });
   render();
 }
 
@@ -722,18 +958,29 @@ async function submitCase() {
     render();
     return;
   }
+  const ctx = captureRequestContext(app.openCase.id);
+  const version = app.openCase.version;
   app.actionBusy = true;
   app.actionError = null;
   app.briefFieldErrors = {};
   render();
-  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/submit`, {
+  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(ctx.caseId)}/submit`, {
     method: 'POST',
-    ifMatch: app.openCase.version,
+    ifMatch: version,
     body: {},
   });
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (res.ok && res.data?.case) {
+    syncCaseRowInQueue(res.data.case);
+  }
+  if (!isSameCase(ctx)) return;
   app.actionBusy = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     if (res.status === 400 && res.error?.error === 'brief_incomplete') {
       const missing = Array.isArray(res.error.missing) ? res.error.missing : [];
       for (const m of missing) {
@@ -752,30 +999,41 @@ async function submitCase() {
     return;
   }
   updateOpenCaseFromReply(res.data.case);
-  setNotice('ok', 'Sent for review', `Revision ${app.openCase.revision} submitted (${app.openCase.submission?.id || ''}).`);
+  setNotice('ok', 'Sent for review', `Revision ${app.openCase.revision} submitted (${app.openCase.submission?.id || ''}).`, { caseId: ctx.caseId });
   render();
 }
 
 async function withdrawCase() {
   if (!app.openCase) return;
+  const ctx = captureRequestContext(app.openCase.id);
+  const version = app.openCase.version;
   app.actionBusy = true;
   app.actionError = null;
   render();
-  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/withdraw`, {
+  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(ctx.caseId)}/withdraw`, {
     method: 'POST',
-    ifMatch: app.openCase.version,
+    ifMatch: version,
     body: {},
   });
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (res.ok && res.data?.case) {
+    syncCaseRowInQueue(res.data.case);
+  }
+  if (!isSameCase(ctx)) return;
   app.actionBusy = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     if (res.status === 409) captureConflict(res, 'withdraw');
     else app.actionError = { target: 'withdraw', message: res.error?.message || 'Could not withdraw submission.' };
     render();
     return;
   }
   updateOpenCaseFromReply(res.data.case);
-  setNotice('ok', 'Submission withdrawn', `Revision ${app.openCase.revision} is back in Draft.`);
+  setNotice('ok', 'Submission withdrawn', `Revision ${app.openCase.revision} is back in Draft.`, { caseId: ctx.caseId });
   render();
 }
 
@@ -806,21 +1064,34 @@ async function submitReview() {
     render();
     return;
   }
+  const ctx = captureRequestContext(app.openCase.id);
+  const version = app.openCase.version;
+  const decision = app.reviewDraft.decision;
+  const feedback = app.reviewDraft.feedback.trim();
   app.actionBusy = true;
   render();
-  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/reviews`, {
+  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(ctx.caseId)}/reviews`, {
     method: 'POST',
-    ifMatch: app.openCase.version,
+    ifMatch: version,
     body: {
       submissionId: subId,
-      decision: app.reviewDraft.decision,
-      feedback: app.reviewDraft.feedback.trim(),
+      decision,
+      feedback,
       sourcesConsidered: true,
     },
   });
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (res.ok && res.data?.case) {
+    syncCaseRowInQueue(res.data.case);
+  }
+  if (!isSameCase(ctx)) return;
   app.actionBusy = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     if (res.status === 409) {
       captureConflict(res, 'review');
     } else if (res.status === 403 && res.error?.error === 'own_work') {
@@ -831,7 +1102,6 @@ async function submitReview() {
     render();
     return;
   }
-  const decision = app.reviewDraft.decision;
   app.reviewDraft = { decision: '', feedback: '', sourcesConsidered: false };
   updateOpenCaseFromReply(res.data.case);
   setNotice(
@@ -839,7 +1109,8 @@ async function submitReview() {
     decision === 'approve' ? 'Revision approved' : 'Changes requested',
     decision === 'approve'
       ? `Approved revision ${app.openCase.approvedRevision} (${shortHash(app.openCase.contentSha256)}).`
-      : 'Returned the case to the analyst with your written feedback.'
+      : 'Returned the case to the analyst with your written feedback.',
+    { caseId: ctx.caseId }
   );
   render();
 }
@@ -852,16 +1123,28 @@ async function reopenCase() {
     render();
     return;
   }
+  const ctx = captureRequestContext(app.openCase.id);
+  const version = app.openCase.version;
+  const reason = app.reopenReason.trim();
   app.actionBusy = true;
   render();
-  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/reopen`, {
+  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(ctx.caseId)}/reopen`, {
     method: 'POST',
-    ifMatch: app.openCase.version,
-    body: { reason: app.reopenReason.trim() },
+    ifMatch: version,
+    body: { reason },
   });
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (res.ok && res.data?.case) {
+    syncCaseRowInQueue(res.data.case);
+  }
+  if (!isSameCase(ctx)) return;
   app.actionBusy = false;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     if (res.status === 409) captureConflict(res, 'reopen');
     else app.reopenError = res.error?.message || 'Could not reopen case.';
     render();
@@ -869,19 +1152,29 @@ async function reopenCase() {
   }
   app.reopenReason = '';
   updateOpenCaseFromReply(res.data.case);
-  setNotice('ok', 'Case reopened', `Case is now Draft. Approved revision ${app.openCase.approvedRevision} remains on record.`);
+  setNotice('ok', 'Case reopened', `Case is now Draft. Approved revision ${app.openCase.approvedRevision} remains on record.`, { caseId: ctx.caseId });
   render();
 }
 
 async function reloadAfterConflict({ keepUnsavedBrief = false } = {}) {
   if (!app.openCase) return;
+  const ctx = captureRequestContext(app.openCase.id);
   const savedBrief = keepUnsavedBrief ? deepClone(app.draftBrief) : null;
   const savedReviewText = app.conflict?.source === 'review' ? app.reviewDraft.feedback : '';
   const prevConflict = app.conflict;
 
-  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}`);
+  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(ctx.caseId)}`);
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (res.ok && res.data?.case) {
+    syncCaseRowInQueue(res.data.case);
+  }
+  if (!isSameCase(ctx)) return;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     app.actionError = { target: 'conflict', message: res.error?.message || 'Could not reload case.' };
     render();
     return;
@@ -913,22 +1206,29 @@ async function reloadAfterConflict({ keepUnsavedBrief = false } = {}) {
 
 async function downloadExport({ working = false } = {}) {
   if (!app.openCase) return;
+  const ctx = captureRequestContext(app.openCase.id);
   const rev = app.exportState.revision || String(app.openCase.approvedRevision || app.openCase.revision);
   const fmt = app.exportState.format === 'markdown' ? 'markdown' : 'json';
   const qs = `revision=${encodeURIComponent(rev)}&format=${encodeURIComponent(fmt)}${working ? '&working=true' : ''}`;
   const ext = fmt === 'markdown' ? 'md' : 'json';
-  const fallback = `${app.openCase.id}-r${rev}-${working ? 'NOT-APPROVED' : 'approved'}.${ext}`;
+  const fallback = `${ctx.caseId}-r${rev}-${working ? 'NOT-APPROVED' : 'approved'}.${ext}`;
 
   app.exportState.error = null;
   if (!working) app.exportState.notApproved = null;
   render();
 
-  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/export?${qs}`, {
+  const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(ctx.caseId)}/export?${qs}`, {
     expectDownload: true,
     fallbackFilename: fallback,
   });
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, ctx);
+    return;
+  }
+  if (!isSameSession(ctx)) return;
+  if (!isSameCase(ctx)) return;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, ctx)) return;
     if (res.status === 409 && res.error?.error === 'not_approved') {
       app.exportState.notApproved = {
         revision: rev,
@@ -976,6 +1276,7 @@ function openCreateCaseDialog(opener) {
         errEl.textContent = 'Enter both a case title and a research question.';
         return;
       }
+      const ctx = captureRequestContext();
       submitBtn.disabled = true;
       const res = await pilotRequest('/api/pilot/cases', {
         method: 'POST',
@@ -986,17 +1287,27 @@ function openCreateCaseDialog(opener) {
         },
       });
       submitBtn.disabled = false;
+      if (isAuthInterruption(res)) {
+        handleCommonErrors(res, ctx);
+        return;
+      }
+      if (!isSameSession(ctx)) return;
       if (!res.ok) {
-        if (handleCommonErrors(res)) return;
+        if (handleCommonErrors(res, ctx)) return;
         errEl.textContent = res.error?.message || 'Could not create case.';
         return;
       }
+      if (!res.data?.case?.id) {
+        errEl.textContent = 'The server did not return the created case.';
+        return;
+      }
       dlg.close();
-      setNotice('ok', 'Case created', `Created ${res.data.case.title} (revision 1).`);
-      updateOpenCaseFromReply(res.data.case);
-      app.cases = [res.data.case, ...app.cases];
+      clearCaseMemory();
+      app.cases = [res.data.case, ...app.cases.filter(x => x.id !== res.data.case.id)];
       app.screen = 'case';
       app.caseTab = 'brief';
+      updateOpenCaseFromReply(res.data.case);
+      setNotice('ok', 'Case created', `Created ${res.data.case.title} (revision 1).`);
       render();
     },
   },
@@ -1015,6 +1326,8 @@ function openCreateCaseDialog(opener) {
 
 async function openRayImportDialog(opener) {
   if (!app.openCase) return;
+  const dialogCtx = captureRequestContext(app.openCase.id);
+  const dialogVersion = app.openCase.version;
   const statusBox = h('div', { className: 'pilot-banner' },
     h('div', { className: 'pilot-banner-body' }, 'Loading live India reports from Ray…')
   );
@@ -1055,14 +1368,23 @@ async function openRayImportDialog(opener) {
         return;
       }
       addBtn.disabled = true;
-      const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/evidence/ray`, {
+      const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(dialogCtx.caseId)}/evidence/ray`, {
         method: 'POST',
-        ifMatch: app.openCase.version,
+        ifMatch: dialogVersion,
         body: { recordIds: [...selected], acknowledged: true },
       });
+      if (isAuthInterruption(res)) {
+        handleCommonErrors(res, dialogCtx);
+        return;
+      }
+      if (!isSameSession(dialogCtx)) return;
+      if (res.ok && res.data?.case) {
+        syncCaseRowInQueue(res.data.case);
+      }
+      if (!isSameCase(dialogCtx)) return;
       updateAddState();
       if (!res.ok) {
-        if (handleCommonErrors(res)) return;
+        if (handleCommonErrors(res, dialogCtx)) return;
         if (res.status === 409 && (res.error?.error === 'evidence_id_reused' || res.error?.error === 'wrong_case_kind')) {
           offendingIds = new Set(Array.isArray(res.error.externalRecordIds) ? res.error.externalRecordIds : []);
           app.offendingRecordIds = offendingIds;
@@ -1085,7 +1407,7 @@ async function openRayImportDialog(opener) {
       const addedN = (intake.added || []).length;
       const heldN = (intake.alreadyHeld || []).length;
       const missN = (intake.missing || []).length;
-      setNotice('ok', 'Ray intake finished', `Added ${addedN}, already held ${heldN}${missN ? `, missing ${missN}` : ''}.`);
+      setNotice('ok', 'Ray intake finished', `Added ${addedN}, already held ${heldN}${missN ? `, missing ${missN}` : ''}.`, { caseId: dialogCtx.caseId });
       render();
     },
   },
@@ -1146,8 +1468,13 @@ async function openRayImportDialog(opener) {
   const dlg = showDialog({ title: 'Add evidence from Ray', body: form, opener });
 
   const res = await pilotRequest('/api/pilot/ray/feed');
+  if (isAuthInterruption(res)) {
+    handleCommonErrors(res, dialogCtx);
+    return;
+  }
+  if (!isSameCase(dialogCtx) || !dlg.open) return;
   if (!res.ok) {
-    if (handleCommonErrors(res)) return;
+    if (handleCommonErrors(res, dialogCtx)) return;
     clear(statusBox);
     statusBox.className = 'pilot-banner is-warn';
     statusBox.appendChild(
@@ -1182,6 +1509,8 @@ async function openRayImportDialog(opener) {
 
 function openFileImportDialog(opener) {
   if (!app.openCase) return;
+  const dialogCtx = captureRequestContext(app.openCase.id);
+  const dialogVersion = app.openCase.version;
   let parsedBatch = null;
   let offendingIds = new Set();
 
@@ -1265,14 +1594,23 @@ function openFileImportDialog(opener) {
       errEl.textContent = '';
       if (!parsedBatch || !ackCheck.checked) return;
       addBtn.disabled = true;
-      const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/evidence/file`, {
+      const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(dialogCtx.caseId)}/evidence/file`, {
         method: 'POST',
-        ifMatch: app.openCase.version,
+        ifMatch: dialogVersion,
         body: { batch: parsedBatch, acknowledged: true },
       });
+      if (isAuthInterruption(res)) {
+        handleCommonErrors(res, dialogCtx);
+        return;
+      }
+      if (!isSameSession(dialogCtx)) return;
+      if (res.ok && res.data?.case) {
+        syncCaseRowInQueue(res.data.case);
+      }
+      if (!isSameCase(dialogCtx)) return;
       updateBtn();
       if (!res.ok) {
-        if (handleCommonErrors(res)) return;
+        if (handleCommonErrors(res, dialogCtx)) return;
         if (res.status === 409 && (res.error?.error === 'evidence_id_reused' || res.error?.error === 'wrong_case_kind')) {
           offendingIds = new Set(Array.isArray(res.error.externalRecordIds) ? res.error.externalRecordIds : []);
           errEl.textContent = res.error.message || 'This batch could not be added.';
@@ -1290,7 +1628,7 @@ function openFileImportDialog(opener) {
       app.lastIntake = { ...intake, method: 'file' };
       updateOpenCaseFromReply(res.data.case, { keepBrief: app.briefDirty });
       dlg.close();
-      setNotice('ok', 'File intake finished', `Added ${(intake.added || []).length}, already held ${(intake.alreadyHeld || []).length}.`);
+      setNotice('ok', 'File intake finished', `Added ${(intake.added || []).length}, already held ${(intake.alreadyHeld || []).length}.`, { caseId: dialogCtx.caseId });
       render();
     },
   },
@@ -1313,6 +1651,8 @@ function openFileImportDialog(opener) {
 
 function openCorrectOriginDialog(ev, opener) {
   if (!app.openCase) return;
+  const dialogCtx = captureRequestContext(app.openCase.id);
+  const dialogVersion = app.openCase.version;
   const groupInput = h('input', { id: 'pilot-cor-group', type: 'text', required: true, value: ev.origin?.group || '' });
   const basisSelect = h('select', { id: 'pilot-cor-basis' },
     ORIGIN_BASIS_OPTIONS.map(opt => h('option', { value: opt, selected: (ev.origin?.basis || 'Not established') === opt }, opt))
@@ -1333,9 +1673,9 @@ function openCorrectOriginDialog(ev, opener) {
         return;
       }
       submitBtn.disabled = true;
-      const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(app.openCase.id)}/evidence/${encodeURIComponent(ev.id)}/corrections`, {
+      const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(dialogCtx.caseId)}/evidence/${encodeURIComponent(ev.id)}/corrections`, {
         method: 'POST',
-        ifMatch: app.openCase.version,
+        ifMatch: dialogVersion,
         body: {
           originGroup: groupInput.value.trim(),
           originBasis: basisSelect.value,
@@ -1343,9 +1683,18 @@ function openCorrectOriginDialog(ev, opener) {
           reason: reasonInput.value.trim(),
         },
       });
+      if (isAuthInterruption(res)) {
+        handleCommonErrors(res, dialogCtx);
+        return;
+      }
+      if (!isSameSession(dialogCtx)) return;
+      if (res.ok && res.data?.case) {
+        syncCaseRowInQueue(res.data.case);
+      }
+      if (!isSameCase(dialogCtx)) return;
       submitBtn.disabled = false;
       if (!res.ok) {
-        if (handleCommonErrors(res)) return;
+        if (handleCommonErrors(res, dialogCtx)) return;
         if (res.status === 409 && res.error?.error !== 'nothing_changed') {
           dlg.close();
           captureConflict(res, 'correction');
@@ -1357,7 +1706,7 @@ function openCorrectOriginDialog(ev, opener) {
       }
       updateOpenCaseFromReply(res.data.case, { keepBrief: app.briefDirty });
       dlg.close();
-      setNotice('ok', 'Origin corrected', `Recorded correction for ${ev.id} (revision ${app.openCase.revision}).`);
+      setNotice('ok', 'Origin corrected', `Recorded correction for ${ev.id} (revision ${app.openCase.revision}).`, { caseId: dialogCtx.caseId });
       render();
     },
   },
@@ -1422,14 +1771,20 @@ function openCreatePersonDialog(opener) {
           errEl.textContent = 'Enter a username and display name.';
           return;
         }
+        const ctx = captureRequestContext();
         btn.disabled = true;
         const res = await pilotRequest('/api/pilot/people', {
           method: 'POST',
           body: { username: uInput.value.trim(), name: nInput.value.trim(), role: rSelect.value },
         });
         btn.disabled = false;
+        if (isAuthInterruption(res)) {
+          handleCommonErrors(res, ctx);
+          return;
+        }
+        if (!isSameSession(ctx)) return;
         if (!res.ok) {
-          if (handleCommonErrors(res)) return;
+          if (handleCommonErrors(res, ctx)) return;
           errEl.textContent = res.error?.message || 'Could not create account.';
           return;
         }
@@ -1458,6 +1813,9 @@ function openCreatePersonDialog(opener) {
 function render({ focusId = null } = {}) {
   const prevActive = document.activeElement;
   const activeId = focusId || (prevActive && prevActive.id ? prevActive.id : null);
+  if (app.mode !== 'app' || app.screen !== 'cases') {
+    activeQueueRefresh = null;
+  }
   clear(root);
 
   if (app.mode === 'boot') {
@@ -1522,9 +1880,12 @@ function render({ focusId = null } = {}) {
   }
 
   if (app.screen === 'cases') main.appendChild(renderCaseQueue());
-  else if (app.screen === 'case') main.appendChild(renderCaseScreen());
-  else if (app.screen === 'people') main.appendChild(renderPeopleScreen());
-  else if (app.screen === 'activity') main.appendChild(renderSystemActivityScreen());
+  else {
+    activeQueueRefresh = null;
+    if (app.screen === 'case') main.appendChild(renderCaseScreen());
+    else if (app.screen === 'people') main.appendChild(renderPeopleScreen());
+    else if (app.screen === 'activity') main.appendChild(renderSystemActivityScreen());
+  }
 
   root.appendChild(main);
   root.appendChild(
@@ -1709,6 +2070,7 @@ function renderAdminTabs() {
       'aria-current': app.screen === t.id ? 'page' : null,
       'aria-selected': String(app.screen === t.id),
       onClick: async () => {
+        app.viewEpoch += 1;
         app.screen = t.id;
         if (t.id === 'people' && app.people.length === 0) await loadPeople();
         else if (t.id === 'activity' && app.systemActivity.length === 0) await loadSystemActivity();
@@ -1880,6 +2242,7 @@ function renderCaseQueue() {
     );
   };
   updateQueueList();
+  activeQueueRefresh = updateQueueList;
   body.appendChild(listHost);
   wrap.appendChild(body);
   return wrap;
@@ -2909,10 +3272,18 @@ function renderAdminCaseAccess(c) {
                     type: 'button',
                     className: 'pilot-btn-danger',
                     onClick: async () => {
+                      const ctx = captureRequestContext(c.id);
                       errEl.textContent = '';
                       const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(c.id)}/members/${encodeURIComponent(m.id)}`, { method: 'DELETE', body: {} });
-                      if (!res.ok) { if (handleCommonErrors(res)) return; errEl.textContent = res.error?.message || 'Could not remove access.'; return; }
-                      await applyMemberChange(c, res, 'Access removed', `Removed ${m.name} from this case.`);
+                      if (isAuthInterruption(res)) { handleCommonErrors(res, ctx); return; }
+                      if (!isSameSession(ctx)) return;
+                      if (!res.ok) {
+                        if (!isSameCase(ctx)) return;
+                        if (handleCommonErrors(res, ctx)) return;
+                        errEl.textContent = res.error?.message || 'Could not remove access.';
+                        return;
+                      }
+                      await applyMemberChange(c, res, 'Access removed', `Removed ${m.name} from this case.`, ctx);
                     },
                   }, 'Remove access')
                 )
@@ -2928,12 +3299,20 @@ function renderAdminCaseAccess(c) {
               type: 'button',
               className: 'primary',
               onClick: async () => {
+                const ctx = captureRequestContext(c.id);
                 errEl.textContent = '';
                 const selectedPerson = eligiblePeople.find(p => p.id === addSelect.value);
                 const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(c.id)}/members/${encodeURIComponent(addSelect.value)}`, { method: 'PUT', body: {} });
-                if (!res.ok) { if (handleCommonErrors(res)) return; errEl.textContent = res.error?.message || 'Could not grant access.'; return; }
+                if (isAuthInterruption(res)) { handleCommonErrors(res, ctx); return; }
+                if (!isSameSession(ctx)) return;
+                if (!res.ok) {
+                  if (!isSameCase(ctx)) return;
+                  if (handleCommonErrors(res, ctx)) return;
+                  errEl.textContent = res.error?.message || 'Could not grant access.';
+                  return;
+                }
                 const who = selectedPerson ? selectedPerson.name : 'Selected user';
-                await applyMemberChange(c, res, 'Access granted', `Granted ${who} access to this case.`);
+                await applyMemberChange(c, res, 'Access granted', `Granted ${who} access to this case.`, ctx);
               },
             }, 'Grant access')
           )
@@ -3004,14 +3383,17 @@ function renderPeopleScreen() {
                     h('button', {
                       type: 'button',
                       onClick: async () => {
+                        const ctx = captureRequestContext();
                         const res = await pilotRequest(`/api/pilot/people/${encodeURIComponent(p.id)}`, {
                           method: 'PATCH',
                           body: { active: !p.active },
                         });
+                        if (isAuthInterruption(res)) { handleCommonErrors(res, ctx); return; }
+                        if (!isSameSession(ctx)) return;
                         if (!res.ok) {
-                          if (handleCommonErrors(res)) return;
+                          if (handleCommonErrors(res, ctx)) return;
                           app.peopleError = res.error?.message || 'Could not update account.';
-                          render();
+                          if (app.screen === 'people') render();
                           return;
                         }
                         if (res.data.temporaryPassword) {
@@ -3023,11 +3405,14 @@ function renderPeopleScreen() {
                     h('button', {
                       type: 'button',
                       onClick: async () => {
+                        const ctx = captureRequestContext();
                         const res = await pilotRequest(`/api/pilot/people/${encodeURIComponent(p.id)}/password`, { method: 'POST', body: {} });
+                        if (isAuthInterruption(res)) { handleCommonErrors(res, ctx); return; }
+                        if (!isSameSession(ctx)) return;
                         if (!res.ok) {
-                          if (handleCommonErrors(res)) return;
+                          if (handleCommonErrors(res, ctx)) return;
                           app.peopleError = res.error?.message || 'Could not reset password.';
-                          render();
+                          if (app.screen === 'people') render();
                           return;
                         }
                         app.tempPasswordOnce = { name: p.name, username: p.username, password: res.data.temporaryPassword };

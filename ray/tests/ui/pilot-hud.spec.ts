@@ -111,6 +111,20 @@ interface CaseState {
   reviewBlocked: 'own_work' | null;
 }
 
+interface Gate {
+  entered: Promise<void>;
+  release: () => void;
+  wait: () => Promise<void>;
+}
+
+function createGate(): Gate {
+  let markEntered!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>(r => { markEntered = r; });
+  const gate = new Promise<void>(r => { release = r; });
+  return { entered, release, wait: () => { markEntered(); return gate; } };
+}
+
 interface MockServerState {
   notOffered: boolean;
   signedInAs: Person | null;
@@ -120,6 +134,8 @@ interface MockServerState {
   nextReviewError: Record<string, unknown> | null;
   nextMembersError: { status: number; body: Record<string, unknown> } | null;
   nextCaseGetError: { status: number; body: Record<string, unknown> } | null;
+  heldCaseGets: Map<string, Gate[]>;
+  heldBriefPuts: Map<string, Gate[]>;
   rayUnavailable: boolean;
   rayIntakeError: { status: number; body: Record<string, unknown> } | null;
   exportApproved: boolean;
@@ -236,6 +252,8 @@ function makeInitialState(): MockServerState {
     nextReviewError: null,
     nextMembersError: null,
     nextCaseGetError: null,
+    heldCaseGets: new Map(),
+    heldBriefPuts: new Map(),
     rayUnavailable: false,
     rayIntakeError: null,
     exportApproved: false,
@@ -436,6 +454,42 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
       return;
     }
 
+    if (p === '/api/pilot/cases' && method === 'POST') {
+      const body = JSON.parse((await readBody(req)) || '{}') as { title?: string; question?: string; training?: boolean };
+      const id = `case-created-${Object.keys(state.cases).length + 1}`;
+      const created: CaseState = {
+        id,
+        title: String(body.title || 'New case'),
+        training: Boolean(body.training),
+        state: 'draft',
+        version: '1-created',
+        revision: 1,
+        contentSha256: 'a'.repeat(64),
+        submission: null,
+        approvedRevision: null,
+        createdAt: '2026-12-28T10:40:00.000Z',
+        createdBy: { id: state.signedInAs.id, name: state.signedInAs.name },
+        updatedAt: '2026-12-28T10:40:00.000Z',
+        updatedBy: { id: state.signedInAs.id, name: state.signedInAs.name },
+        lastChange: 'case.created',
+        members: [{ id: state.signedInAs.id, name: state.signedInAs.name, role: state.signedInAs.role }],
+        brief: {
+          title: String(body.title || 'New case'),
+          question: String(body.question || ''),
+          findings: [],
+          judgment: '',
+          confidence: 'Insufficient',
+          uncertainty: '',
+        },
+        evidence: [],
+        reviews: [],
+        reviewBlocked: null,
+      };
+      state.cases[id] = created;
+      sendJson(res, 201, { case: projectCase(created, state.signedInAs) }, { ETag: `"${created.version}"` });
+      return;
+    }
+
     if (p === '/api/pilot/cases' && method === 'GET') {
       const list = Object.values(state.cases).map(c => ({
         id: c.id,
@@ -476,6 +530,12 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
 
     const caseMatch = /^\/api\/pilot\/cases\/([^/]+)$/.exec(p);
     if (caseMatch && method === 'GET') {
+      const caller = state.signedInAs;
+      const gates = state.heldCaseGets.get(caseMatch[1]);
+      if (gates && gates.length > 0) {
+        const g = gates.shift()!;
+        await g.wait();
+      }
       if (state.nextCaseGetError) {
         const err = state.nextCaseGetError;
         state.nextCaseGetError = null;
@@ -484,13 +544,20 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
       }
       const c = state.cases[caseMatch[1]];
       if (!c) { sendJson(res, 404, { error: 'case_not_found', message: 'Case not found.' }); return; }
-      sendJson(res, 200, { case: projectCase(c, state.signedInAs) }, { ETag: `"${c.version}"` });
+      sendJson(res, 200, { case: projectCase(c, caller) }, { ETag: `"${c.version}"` });
       return;
     }
 
     const briefMatch = /^\/api\/pilot\/cases\/([^/]+)\/brief$/.exec(p);
     if (briefMatch && method === 'PUT') {
+      const caller = state.signedInAs;
       state.lastIfMatch = String(req.headers['if-match'] || '');
+      const bodyText = await readBody(req);
+      const gates = state.heldBriefPuts.get(briefMatch[1]);
+      if (gates && gates.length > 0) {
+        const g = gates.shift()!;
+        await g.wait();
+      }
       if (state.nextSaveStatus) {
         const st = state.nextSaveStatus;
         const body = state.nextSaveError || { error: 'session_ended', message: 'Your session ended. Sign in again.' };
@@ -500,13 +567,13 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
         return;
       }
       const c = state.cases[briefMatch[1]];
-      c.brief = JSON.parse(await readBody(req)) as Brief;
+      c.brief = JSON.parse(bodyText) as Brief;
       c.revision += 1;
       c.version = `${c.revision + 1}-9c41d7e2`;
       c.lastChange = 'brief.saved';
       c.updatedAt = '2026-12-28T10:28:00.000Z';
-      c.updatedBy = { id: state.signedInAs.id, name: state.signedInAs.name };
-      sendJson(res, 200, { case: projectCase(c, state.signedInAs) }, { ETag: `"${c.version}"` });
+      c.updatedBy = { id: caller.id, name: caller.name };
+      sendJson(res, 200, { case: projectCase(c, caller) }, { ETag: `"${c.version}"` });
       return;
     }
 
@@ -935,6 +1002,188 @@ test('admin grants and removes case access without reload, updates queue, and ha
     // Admin never sees brief, evidence, or review feedback
     await expect(page.getByText('All three records trace back to one fictional desk.')).toHaveCount(0);
     await expect(page.getByText('Initial fictional account')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    server.close();
+  }
+});
+
+function addSecondCase(state: MockServerState): CaseState {
+  const caseB: CaseState = {
+    id: 'case-b22222222222',
+    title: 'Case B secondary check',
+    training: true,
+    state: 'draft',
+    version: '1-bbbbbbbb',
+    revision: 1,
+    contentSha256: 'b'.repeat(64),
+    submission: null,
+    approvedRevision: null,
+    createdAt: '2026-12-28T10:05:00.000Z',
+    createdBy: { id: PEOPLE.asha.id, name: PEOPLE.asha.name },
+    updatedAt: '2026-12-28T10:06:00.000Z',
+    updatedBy: { id: PEOPLE.asha.id, name: PEOPLE.asha.name },
+    lastChange: 'case.created',
+    members: [{ id: PEOPLE.asha.id, name: PEOPLE.asha.name, role: 'analyst' }],
+    brief: {
+      title: 'Case B secondary check',
+      question: 'Second case question?',
+      findings: [],
+      judgment: 'Initial Case B judgment.',
+      confidence: 'Insufficient',
+      uncertainty: '',
+    },
+    evidence: [],
+    reviews: [],
+    reviewBlocked: null,
+  };
+  state.cases[caseB.id] = caseB;
+  return caseB;
+}
+
+test('late replies never replace the open case, clobber drafts, leak errors, or restore data after sign-out', async ({ page }) => {
+  const state = makeInitialState();
+  const caseA = state.cases['case-7f3a91c2d4e5'];
+  caseA.members = [{ id: PEOPLE.asha.id, name: PEOPLE.asha.name, role: 'analyst' }];
+  const caseB = addSecondCase(state);
+  const server = await startMockPilotServer(state);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+
+  try {
+    // 1. Access change on A, then open B while follow-up GET /cases/A is held
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, 'meera');
+    await page.locator('.pilot-case-row', { hasText: caseA.title }).getByRole('button', { name: 'Manage access' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseA.title);
+
+    const memberRefetchGate = createGate();
+    state.heldCaseGets.set(caseA.id, [memberRefetchGate]);
+    await page.locator('#pilot-member-add-select').selectOption(PEOPLE.ravi.id);
+    await page.getByRole('button', { name: 'Grant access' }).click();
+    await memberRefetchGate.entered;
+
+    await page.locator('#pilot-back-queue').click();
+    await page.locator('.pilot-case-row', { hasText: caseB.title }).getByRole('button', { name: 'Manage access' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+    await page.locator('#pilot-back-queue').focus();
+
+    const refetchResp = page.waitForResponse(r => r.url().endsWith(`/api/pilot/cases/${caseA.id}`) && r.request().method() === 'GET');
+    memberRefetchGate.release();
+    await refetchResp;
+    // Allow microtasks/render to run if buggy
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Access granted/ })).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('pilot-back-queue');
+    // Returning to queue reflects updated members on case A
+    await page.locator('#pilot-back-queue').click();
+    await expect(page.locator('.pilot-case-row', { hasText: caseA.title })).toContainText(PEOPLE.ravi.name);
+    await expect(page.locator('.pilot-case-row', { hasText: caseA.title })).toContainText('Access granted');
+
+    // 2. Open A, then B, with A's GET arriving last -> B stays open
+    const openAGate = createGate();
+    state.heldCaseGets.set(caseA.id, [openAGate]);
+    await page.locator('.pilot-case-row', { hasText: caseA.title }).getByRole('button', { name: 'Manage access' }).click();
+    await openAGate.entered;
+    await page.locator('#pilot-back-queue').click();
+    await page.locator('.pilot-case-row', { hasText: caseB.title }).getByRole('button', { name: 'Manage access' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+
+    const openAResp = page.waitForResponse(r => r.url().endsWith(`/api/pilot/cases/${caseA.id}`) && r.request().method() === 'GET');
+    openAGate.release();
+    await openAResp;
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+
+    // 3. Save brief in A, open B and type in it, then release A's reply -> B's text stays intact
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signInUi(page, 'asha');
+    await page.locator('.pilot-case-row', { hasText: caseA.title }).getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseA.title);
+
+    const saveAGate = createGate();
+    state.heldBriefPuts.set(caseA.id, [saveAGate]);
+    await page.locator('#pilot-brief-judgment').fill('Case A saved judgment');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await saveAGate.entered;
+
+    await page.locator('#pilot-back-queue').click();
+    await page.locator('.pilot-case-row', { hasText: caseB.title }).getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+    await page.locator('#pilot-brief-judgment').fill('Unsaved work inside Case B');
+
+    const saveAResp = page.waitForResponse(r => r.url().endsWith(`/api/pilot/cases/${caseA.id}/brief`) && r.request().method() === 'PUT');
+    saveAGate.release();
+    await saveAResp;
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue('Unsaved work inside Case B');
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Draft saved/ })).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('pilot-brief-judgment');
+
+    // Late error on A must not appear on B
+    await page.locator('#pilot-back-queue').click();
+    await page.locator('.pilot-case-row', { hasText: caseA.title }).getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseA.title);
+    const errAGate = createGate();
+    state.heldBriefPuts.set(caseA.id, [errAGate]);
+    state.nextSaveStatus = 500;
+    state.nextSaveError = { error: 'pilot_unavailable', message: 'Late error from Case A only' };
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await errAGate.entered;
+    await page.locator('#pilot-back-queue').click();
+    await page.locator('.pilot-case-row', { hasText: caseB.title }).getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+    const errAResp = page.waitForResponse(r => r.url().endsWith(`/api/pilot/cases/${caseA.id}/brief`) && r.request().method() === 'PUT');
+    errAGate.release();
+    await errAResp;
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.getByText('Late error from Case A only')).toHaveCount(0);
+
+    // Late 401 from A while B is open MUST still end the session
+    await page.locator('#pilot-back-queue').click();
+    await page.locator('.pilot-case-row', { hasText: caseA.title }).getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseA.title);
+    const unauthAGate = createGate();
+    state.heldBriefPuts.set(caseA.id, [unauthAGate]);
+    state.nextSaveStatus = 401;
+    state.nextSaveError = { error: 'session_ended', message: 'Your session ended. Sign in again.' };
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await unauthAGate.entered;
+    await page.locator('#pilot-back-queue').click();
+    await page.locator('.pilot-case-row', { hasText: caseB.title }).getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText(caseB.title);
+    const unauthResp = page.waitForResponse(r => r.url().endsWith(`/api/pilot/cases/${caseA.id}/brief`) && r.request().method() === 'PUT');
+    unauthAGate.release();
+    await unauthResp;
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: 'Session ended' })).toBeVisible();
+    await signInUi(page, 'asha');
+    await expect(page.getByRole('heading', { name: /Shared case queue/ })).toBeVisible();
+
+    // 4. Sign out while a reply is held -> nothing comes back into view or memory
+    const signOutGate = createGate();
+    state.heldCaseGets.set(caseA.id, [signOutGate]);
+    await page.locator('.pilot-case-row', { hasText: caseA.title }).getByRole('button', { name: 'Open case' }).click();
+    await signOutGate.entered;
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    const lateResp = page.waitForResponse(r => r.url().endsWith(`/api/pilot/cases/${caseA.id}`) && r.request().method() === 'GET');
+    signOutGate.release();
+    await lateResp;
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByText(caseA.title)).toHaveCount(0);
+
+    // 5. Creating a case still opens the new case
+    await signInUi(page, 'asha');
+    await page.locator('#pilot-create-case-btn').click();
+    await page.locator('#pilot-new-title').fill('Newly created check case');
+    await page.locator('#pilot-new-question').fill('Does create still open the new case?');
+    await page.locator('dialog').getByRole('button', { name: 'Create case', exact: true }).click();
+    await expect(page.locator('.pilot-case-head h1')).toHaveText('Newly created check case');
     expect(errors).toEqual([]);
   } finally {
     server.close();
