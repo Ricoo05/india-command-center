@@ -48,14 +48,14 @@ npm run pilot
 
 After the setup, the desktop app starts the pilot too, and **Open agency pilot** at the bottom left of Ray opens it. You only need `npm run pilot` to use the pilot by itself.
 
-It opens at http://pilot.localhost:4291/pilot/ and keeps its accounts and database apart from the desktop app. It is a rehearsal for one computer, with public material and test accounts only. It has not had an independent security or accessibility review. See [the guide](ruthless/backend/PILOT.md) and [the goals and results](docs/agency-pilot-acceptance.md).
+It opens at http://pilot.localhost:4291/pilot/ and keeps its accounts and database apart from the desktop app. It is a rehearsal for one computer, with public material and test accounts only. It has not had an independent security or accessibility review. See [the guide](ruthless/backend/PILOT.md), [the goals and results](docs/agency-pilot-acceptance.md) and [the plan for an agency server](docs/agency-deployment.md).
 
 ## What it does not do
 
 - **It does not decide that a report is true.** It shows the recorded support, and a person decides.
 - **It does not predict attacks.** On 34 later days, 27% of rising-report warnings were followed by a rise in news links, against 5% by chance. The rule found 23% of the rises. See [how it was tested](ray/docs/early-warning.md).
 - It does not track people, post to social media, or act on its own.
-- The desktop app has no sign-in and supports one person on one computer. The pilot has accounts, but it also runs on one computer only. Do not put either on a public server or use it for sensitive work without a security review.
+- The desktop app has no sign-in and supports one person on one computer. The pilot has accounts, and can be set up on an agency's server with its own sign-in, but nobody has done that or reviewed it yet. Do not use either for sensitive work without a security review.
 
 Map coverage varies. Aircraft positions are samples, and ship positions near India need an optional AISStream key. Satellite pictures are not live.
 

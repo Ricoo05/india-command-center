@@ -1,6 +1,6 @@
 # Agency pilot contract
 
-Status: **draft 3, for review**. No pilot server exists yet, and API work starts after this contract and its examples have been reviewed.
+Status: **in use** since 28 December 2026. The pilot on one computer works as described here. [Hosted pilot](#hosted-pilot) lists what differs on an agency's server, which has only been tested on one computer.
 
 - Contract version: `pilot-1`
 - Agreed base: `00ba5c0c18fda18f56bdcc2a9834dec5c502e615` on `main`
@@ -103,7 +103,7 @@ draft ──submit──> in_review ──approve──> approved ──reopen�
 - `contentSha256` is a fingerprint of the brief and evidence in that revision: the SHA-256 of `{"brief":…,"evidence":…}` as JSON with sorted keys and no extra spaces.
 - After reopening, `state` is `draft` again and `approvedRevision` still names the approved copy. New edits need a new review.
 - A revision that already has a decision cannot be submitted again. A withdrawn one can.
-- There is no delete.
+- Nobody can delete a case in the page. The owner can delete closed cases with a command on the server, under [an approved rule](../ruthless/backend/PILOT.md#keep-and-delete). A deleted case then answers 404 `case_not_found`.
 
 ## Case version and stale requests
 
@@ -177,7 +177,7 @@ There are two ways in:
 | `POST /api/pilot/password` | `currentPassword`, `newPassword` | `session.change-password` |
 | `DELETE /api/pilot/session` | `{}` | `session.sign-out` |
 
-A session ends after 30 minutes without use, or 8 hours in total. Five wrong passwords pause sign-in for that account for 15 minutes. A new account gets a temporary password that must be changed first: until then, only session and password requests work. New passwords need 15 to 128 characters.
+A session ends after 30 minutes without use, or 8 hours in total. Five wrong passwords pause sign-in for that account for 15 minutes. A new account gets a temporary password that must be changed first: until then, only session and password requests work. That temporary password works for 24 hours. New passwords need 15 to 128 characters.
 
 **Cookie.** The browser handles it, and page scripts cannot read it:
 
@@ -429,6 +429,7 @@ Every error has the same shape, and `message` can be shown as it is:
 | Pilot not offered | `GET /session` answers 404 | Hide the pilot. This is the normal desktop server |
 | Signed out | `signedIn: false`, or 401 `signed_out` or `session_ended` | Clear the case from the screen and show sign-in. Keep only the person's own unsaved text, and give it back only to the same person |
 | Wrong password | 401 `sign_in_failed` | Stay on sign-in. The reply never says whether the username exists |
+| Temporary password too old | 403 `temporary_password_expired`, only after the right password | Say that an admin has to give a new one |
 | Must change password | `mustChangePassword: true`, or 403 `password_change_required` | Show only the new password form |
 | Forbidden | 403 `forbidden`, `own_work` or `access_removed` | Say why, and do not retry. For `access_removed`, clear the case from the screen |
 | Conflict | 409 | Keep the person's text, show who changed what from `current`, and offer to reload. Never resend on its own. A reviewer must decide again after reloading |
@@ -443,9 +444,9 @@ Every error has the same shape, and `message` can be shown as it is:
 | --- | --- |
 | 400 | `invalid_request` (with `field`), `brief_incomplete` (with `missing`) |
 | 401 | `signed_out`, `session_ended`, `sign_in_failed` |
-| 403 | `forbidden`, `own_work`, `access_removed`, `password_change_required`, `origin_rejected` |
+| 403 | `forbidden`, `own_work`, `access_removed`, `password_change_required`, `temporary_password_expired`, `origin_rejected` |
 | 404 | `case_not_found`, `revision_not_found`, `evidence_not_found`, `person_not_found`, `route_not_found` |
-| 409 | `version_conflict`, `state_conflict`, `nothing_changed` and `not_approved` (all with `current`), `evidence_id_reused` and `wrong_case_kind` (both with `externalRecordIds`), `username_taken`, `last_admin` |
+| 409 | `version_conflict`, `state_conflict`, `nothing_changed` and `not_approved` (all with `current`), `evidence_id_reused` and `wrong_case_kind` (both with `externalRecordIds`), `username_taken`, `last_admin`, `managed_by_agency` |
 | 413, 415, 428 | `too_large`, `json_required`, `version_required` |
 | 429 | `too_many_attempts` (with `retryAfterSeconds`) |
 | 503, 507 | `ray_unavailable`, `pilot_unavailable`, `storage_full` |
@@ -457,7 +458,7 @@ Every error has the same shape, and `message` can be shown as it is:
 Each event has a number, time, person, action, case, revision, submission and a short summary. Events cannot be edited or removed through the pilot, and each one is sealed to the one before it. It never contains passwords, session details, feedback or brief text. In a case's own activity, `case.reopened` also has the `reason` that was given. Only analysts and reviewers get it, because it is case content.
 
 - **Case:** `case.created`, `evidence.added`, `evidence.corrected`, `evidence.checked`, `brief.saved`, `case.submitted`, `case.withdrawn`, `review.approved`, `review.changes_requested`, `case.reopened`, `case.exported`, `member.added`, `member.removed`
-- **Admin only:** `session.started`, `session.ended`, `session.failed`, `access.denied`, `person.created`, `person.changed`, `password.changed`, `password.reset`, `backup.created`, `backup.restored`
+- **Admin only:** `session.started`, `session.ended`, `session.failed`, `access.denied`, `person.created`, `person.changed`, `password.changed`, `password.reset`, `backup.created`, `backup.restored`, `person.linked`, `key.changed`, `case.deleted`
 
 ## Backup and restore
 
@@ -517,7 +518,20 @@ Afterwards, the named admin signs in, removes any access that should be gone, tu
 - Back up at the end of each pilot day, before any upgrade, and right after removing anyone's access.
 - Keep the last 14 backups on a different drive from the live data.
 - Target: lose at most one working day, and be running again within one hour. The rehearsal will measure the real time.
-- Nothing is deleted during the pilot. Delete the data, backups and key 30 days after it ends, unless the owner decides otherwise.
+- Nothing is deleted until the owner approves a rule for it.
+
+## Hosted pilot
+
+On an agency's server, started with `npm run pilot:host`, everything above stays the same except this. [The deployment plan](agency-deployment.md) covers the setup.
+
+- `GET /api/pilot/session` also has `"signIn": "agency"`. Without it, the page shows the password form.
+- The page sends the browser to `GET /api/pilot/sign-in`, which leads to the agency's sign-in page. The way back is `GET /api/pilot/sign-in/return`. Both exist only here.
+- After a good sign-in the browser is at `/pilot/`. After a refused one it is at `/pilot/?sign-in=<reason>`, where the reason is `refused`, `expired`, `unavailable`, `mfa_missing`, `no_role`, `two_roles`, `account_off` or `account_conflict`. The page explains it and removes it from the address.
+- Signing in with a password, changing or resetting one, creating an account, and changing a name or role all answer 409 `managed_by_agency`. An admin can still turn an account off and on.
+- The session cookie is `__Host-ruthless_pilot` with `Path=/`. A second cookie, `__Host-ruthless_pilot_sign_in`, holds the started sign-in in sealed form for up to 10 minutes. It is `SameSite=Lax`, because the way back comes from another site.
+- `Host` and `Origin` must match the configured HTTPS address. Replies tell the browser to use only HTTPS for a year.
+- Sessions can be set shorter than 30 minutes and 8 hours, never longer.
+- `GET /api/pilot/ray/feed` does not give Ray's port.
 
 ## Ownership and order
 
@@ -541,9 +555,8 @@ Changes to this contract land here before the API changes. Once it has been revi
 
 ## Limits
 
-- **One computer.** People on different computers need secure hosting and encrypted connections, which this pilot does not include.
+- **One computer.** People on different computers need the hosted pilot, on a server and sign-in service the agency has approved. Nobody has set one up yet.
 - **The computer itself is trusted.** Anyone who controls this Windows account, or a program running in it, can reach the data and the key.
-- **Old copies.** The pilot cannot tell on its own that its whole database was replaced with an older one.
-- **Local accounts.** An agency would connect its own sign-in later.
+- **Old copies.** The pilot cannot tell on its own that its whole database was replaced with an older one. Entries kept elsewhere can show it.
 - **Not reviewed.** An independent security review is required before an agency uses this.
 - **Public material only.** No sensitive agency data. Alerts and briefs support a person's judgment and do not predict attacks.
