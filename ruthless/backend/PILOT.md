@@ -85,8 +85,10 @@ To delete closed cases and old backups, the owner first approves a rule and save
 | `approvedBy`, `approvedOn` | Who approved the rule, and the date as `YYYY-MM-DD` |
 | `closedCasesDays` | Days an approved case is kept after its last change |
 | `backupsDays` | Days a backup is kept |
-| `newestBackupsKept` | How many of the newest backups are always kept, at least 1 |
+| `newestBackupsKept` | How many of this pilot's newest intact backups to keep, at least 1 |
 | `holds` | Case IDs that must not be deleted, or `[]` |
+
+Only a backup of this pilot whose database matches its signed manifest counts toward the minimum. Damaged copies and backups of other pilots are left alone. Moving or renaming a listed backup requires a fresh preview.
 
 1. Add `--rule <file>`. The command lists every case and backup it would delete, and a code. Nothing is deleted yet.
 2. Check the list. Then repeat the command with `--delete <code>`. If anything on the list changed meanwhile, the code no longer fits and nothing is deleted.

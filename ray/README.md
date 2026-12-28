@@ -34,7 +34,9 @@ node --import tsx qa/handoff.mjs --ruthless ../ruthless
 node qa/frame-rate.mjs
 ```
 
-The last three use Microsoft Edge. `test:ui` also needs the internet.
+The last three use Microsoft Edge. `test:ui` needs the internet and serves the
+production build from `check`. Stop any server on port 4173 first or set `PORT`
+and `OMNIS_TEST_BASE_URL` to use the same free port.
 
 ## Privacy
 

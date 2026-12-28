@@ -204,7 +204,9 @@ for (const same of [true, false]) test(`unsaved text survives an agency sign-in 
   }
   // After signing out on purpose, returning to the tab must not open the account again.
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByText('Your session ended')).toBeVisible();
+  const message = 'Your session ended and all case content and unsaved text were cleared from this tab.';
+  await expect(page.locator('.pilot-banner-body').filter({ hasText: message })).toBeVisible();
+  await expect(page.locator('#pilot-live')).toHaveText('Signed out: ' + message);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(signIn(page)).toHaveText('Sign in with your agency');
 });
