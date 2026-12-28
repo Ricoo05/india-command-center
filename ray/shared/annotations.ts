@@ -1,6 +1,6 @@
 import {z} from 'zod';
 export const coordinateSchema=z.tuple([z.number().finite().min(-180).max(180),z.number().finite().min(-90).max(90)]);
-const ring=z.array(coordinateSchema).min(4).max(501).refine(points=>points[0][0]===points.at(-1)![0]&&points[0][1]===points.at(-1)![1],'Polygon rings must be closed.');
+const ring=z.array(coordinateSchema).min(4).max(501).refine(points=>points.length>0&&points[0][0]===points.at(-1)![0]&&points[0][1]===points.at(-1)![1],'Polygon rings must be closed.');
 export const geometrySchema=z.discriminatedUnion('type',[
   z.object({type:z.literal('Point'),coordinates:coordinateSchema}),
   z.object({type:z.literal('LineString'),coordinates:z.array(coordinateSchema).min(2).max(500)}),

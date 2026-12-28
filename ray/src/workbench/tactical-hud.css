@@ -584,6 +584,8 @@ input[type="checkbox"] {
   color: var(--hud-ink-muted);
 }
 
+.navigation-rail .hud-head-actions button { min-height: 0; margin: 0; }
+
 .hud-head-actions button:hover {
   border-color: var(--hud-accent-border);
   color: var(--hud-ink);
@@ -2051,13 +2053,17 @@ input[type="checkbox"] {
     left: 0;
     width: min(300px, calc(100vw - 20px));
     transform: translateX(-105%);
-    transition: transform var(--hud-t) var(--hud-ease);
+    /* Hidden, not only moved away, so Tab and screen readers skip a closed drawer. */
+    visibility: hidden;
+    transition: transform var(--hud-t) var(--hud-ease), visibility 0s linear var(--hud-t);
     z-index: 35;
     box-shadow: 12px 0 40px rgba(0, 0, 0, 0.72);
   }
 
   .workbench.left-open .hud-left-rail {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--hud-t) var(--hud-ease);
   }
 
   .hud-rail-close-bar { display: flex; }
@@ -2191,3 +2197,13 @@ input[type="checkbox"] {
 
 .hud-ruthless-link { display: block; flex: none; padding: 8px 10px; border-top: 1px solid var(--hud-hair); color: var(--hud-accent); font-size: 12px; font-weight: 600; text-align: center; text-decoration: none; }
 .hud-ruthless-link:hover, .hud-ruthless-link:focus-visible { background: var(--hud-smoke); text-decoration: underline; }
+
+.load-failed { max-width: 34em; margin: 0 auto; padding: 32px 24px; color: var(--hud-ink); font-family: var(--hud-sans); font-size: 14px; line-height: 1.6; }
+#root > .load-failed { padding-top: 20vh; }
+.load-failed h3 { margin: 0 0 8px; font-size: 18px; }
+.load-failed p { margin: 0 0 16px; }
+
+/* Drawing means tapping the globe, so on a phone the panel moves to the bottom and leaves it in view. */
+@media (max-width: 700px) {
+  .work-area.hud-body > .tool-browser.is-drawing { top: auto; right: 0; bottom: 0; left: 0; width: auto; height: 44%; }
+}

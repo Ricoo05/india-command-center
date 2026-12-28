@@ -7,6 +7,7 @@ import { reviewedBrief, type Brief } from '../../shared/brief';
 import type { AiStatus } from '../../shared/analyst';
 import { sourceOrigin } from '../../shared/ruthless';
 import { RuthlessExport } from './RuthlessExport';
+import { errorText } from '../error-text';
 
 export function useGlobalUpdates() {
   const [feed,setFeed]=useState<UpdatesFeed|null>(null);
@@ -104,7 +105,7 @@ export function GlobalUpdates({updates,location,focusedReport,onDraft}:Props) {
       if(!response.ok)throw Error('Evidence review could not be saved.');
       setSavedReview({signature,draft:{...reviewedBrief(location,claim,uncertainty,selected),eventTime:incidentTime,id:crypto.randomUUID()}});
       setMessage('Saved to Investigations with the source links and review notes.');
-    }catch(error){setMessage(error instanceof Error?error.message:'Save failed.');}
+    }catch(error){setMessage(errorText(error));}
     finally{setSaving(false);}
   }
   async function createDraft(){
@@ -114,7 +115,7 @@ export function GlobalUpdates({updates,location,focusedReport,onDraft}:Props) {
       const response=await fetch('/api/briefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});
       if(!response.ok)throw Error('The X draft could not be saved. Your evidence review is available in Investigations.');
       onDraft(await response.json());
-    }catch(error){setMessage(error instanceof Error?error.message:'The X draft could not be saved.');}
+    }catch(error){setMessage(errorText(error));}
     finally{setCreating(false);}
   }
   async function generateDraft(){
@@ -128,7 +129,7 @@ export function GlobalUpdates({updates,location,focusedReport,onDraft}:Props) {
       const value=await response.json();
       if(!response.ok)throw Error(value.error||'AI draft could not be generated.');
       onDraft(value);
-    }catch(error){setMessage(error instanceof Error?error.message:'AI draft could not be generated.');}
+    }catch(error){setMessage(errorText(error));}
     finally{setGenerating(false);}
   }
   return <div className="updates-desk">

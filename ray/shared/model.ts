@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { viewpointSchema } from './viewpoint.ts';
 export const locationSchema = z.object({ name: z.string().trim().min(1).max(500), lat: z.number().finite().min(-90).max(90), lon: z.number().finite().min(-180).max(180), source: z.string().max(200), id: z.string().max(100).optional(),viewpoint:viewpointSchema.optional() });
+// Zod still runs a later check on a value that is not a URL, so this must not throw.
+export const isHttpsUrl = (value: string) => { try { return new URL(value).protocol === 'https:'; } catch { return false; } };
 export type Location = z.infer<typeof locationSchema>;
+// "Delhi, India" becomes "Delhi". A place found by coordinates keeps both numbers.
+export const shortPlaceName = (name: string) => /^[-+]?\d+(\.\d+)?\s*,\s*[-+]?\d/.test(name) ? name : name.split(',')[0];
 export function englishLocation(value:Location):Location { return /[^\u0020-\u024f\u2000-\u206f°−]/u.test(value.name) ? {...value,name:`Location ${value.lat.toFixed(4)}, ${value.lon.toFixed(4)}`} : value; }
 export type Observation = { id: string; title: string; lat: number; lon: number; magnitude: number | null; observedAt: string; updatedAt: string|null; sourceUrl: string; verification: string; kind?:'earthquake'|'environment'; category?:string; provider?:string; timePrecision?:string; references?:{name:string;url:string}[] };
 export type Feed = { status: 'OK' | 'OFFLINE'; source: string; retrievedAt: string | null; generatedAt: string | null; error?: string; observations: Observation[]; cached: boolean };

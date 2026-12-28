@@ -1,6 +1,6 @@
 import { Bookmark, Building2, CarFront, ChevronDown, Crosshair, Globe2, Layers, Minus, Mountain, Navigation, PanelRightClose, PanelRightOpen, Plane, Plus, Rotate3D, Ruler } from 'lucide-react';
 import { FullscreenButton } from './Chrome';
-import type { Location } from '../../shared/model';
+import { shortPlaceName, type Location } from '../../shared/model';
 import type { MapView } from '../Globe';
 import type { RefObject } from 'react';
 import { WeatherLayerControls, type useWeatherLayer } from './WeatherLayer';
@@ -64,7 +64,7 @@ export function MapToolbar(p: Props) {
         <FullscreenButton target={p.target}/>
       </div>
     </div>
-    <div className="map-location-label"><small>SELECTED LOCATION</small><strong>{p.location.name.split(',')[0]}</strong><span>{p.location.lat.toFixed(4)}°, {p.location.lon.toFixed(4)}°</span></div>
+    <div className="map-location-label"><small>SELECTED LOCATION</small><strong>{shortPlaceName(p.location.name)}</strong><span>{p.location.lat.toFixed(4)}°, {p.location.lon.toFixed(4)}°</span></div>
     <div className="floating-map-controls">
       <button title="Zoom in" aria-label="Zoom in" onClick={() => p.command('in')}><Plus size={18}/></button>
       <button title="Zoom out" aria-label="Zoom out" onClick={() => p.command('out')}><Minus size={18}/></button><span/>

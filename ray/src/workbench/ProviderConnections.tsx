@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, KeyRound } from 'lucide-react';
 import type { Connections, ProviderConnection, ProviderId } from '../../shared/connections';
+import { errorText } from '../error-text';
 
 export function useConnections(){
   const [data,setData]=useState<Connections|null>(null);
@@ -19,7 +20,7 @@ function ConnectionCard({provider,onSaved}:{provider:ProviderConnection;onSaved:
     try{const response=await fetch('/api/connections/'+provider.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})});
       if(!response.ok){const value=await response.json();throw Error(value.error||'The key could not be saved.');}
       setKey('');await onSaved();setMessage('Key saved on this computer. Select the layer to connect.');
-    }catch(error){setMessage(error instanceof Error?error.message:'The key could not be saved.');}
+    }catch(error){setMessage(errorText(error));}
     finally{setSaving(false);}
   }
   return <article className="connection-card">

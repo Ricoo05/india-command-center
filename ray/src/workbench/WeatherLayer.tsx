@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isWeatherSatellite, weatherSatellites, type WeatherSatellite, type WeatherScene, type WeatherSceneResult } from '../../shared/weather-imagery';
+import { errorText } from '../error-text';
 
 export function useWeatherLayer() {
   const [satellite, setSatellite] = useState<WeatherSatellite|''>('');
@@ -26,7 +27,7 @@ export function useWeatherLayer() {
         if ('error' in result) throw Error(result.error);
         if (!controller.signal.aborted) setScene(result.scene);
       } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Weather imagery source unavailable');
+        if (!controller.signal.aborted) setError(errorText(err));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }

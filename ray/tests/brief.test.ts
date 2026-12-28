@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {blankBrief,briefReport,briefSchema,postLength,reviewedBrief} from '../shared/brief.ts';
+import {blankBrief,briefReport,briefSchema,draftSchema,postLength,reviewedBrief} from '../shared/brief.ts';
+import {investigationSchema} from '../shared/investigation.ts';
+import {isHttpsUrl} from '../shared/model.ts';
 import type {SourceUpdate} from '../shared/updates.ts';
 import {backupSchema} from '../shared/backup.ts';
 import {createApp} from '../server/app.ts';
@@ -47,4 +49,17 @@ test('brief API validates, persists updates, rejects foreign origins and include
  const records=await (await fetch(base+'/api/briefs')).json() as {title:string}[];assert.equal(records.length,1);assert.equal(records[0].title,'Revised fixture');
  const backup=backupSchema.parse(await (await fetch(base+'/api/backup')).json());assert.equal(backup.briefs.length,1);
  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));db.close();}
+});
+
+test('a blank source link is refused without an exception, and an unfinished draft can be recovered',()=>{
+  const draft=blankBrief({name:'Delhi',lat:28.6,lon:77.2,source:'test'});
+  const source={title:'',url:'',verification:'unverified' as const,observedAt:''};
+  const unfinished={...draft,title:'',limit:null,posts:[{...draft.posts[0],text:'Work in progress',sources:[source]}]};
+  assert.equal(briefSchema.safeParse(unfinished).success,false);
+  const recovered=draftSchema.parse(unfinished);
+  assert.equal(recovered.posts[0].text,'Work in progress');assert.equal(recovered.limit,280);
+  for(const url of ['','x','http://example.org','javascript:alert(1)'])assert.equal(isHttpsUrl(url),false);
+  assert.equal(isHttpsUrl('https://example.org/a'),true);
+  const investigation={title:'t',notes:'',location:draft.location,evidence:[{title:'e',url:'',observedAt:null,retrievedAt:'2026-01-01T00:00:00Z',verification:'unverified'}]};
+  assert.equal(investigationSchema.safeParse(investigation).success,false);
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SourceUpdate } from '../../shared/updates';
 import { createRuthlessBatch, sourceOrigin } from '../../shared/ruthless';
+import { errorText } from '../error-text';
 
 export function RuthlessExport({records, revised}: {records: SourceUpdate[]; revised: boolean}) {
   const [excerpts, setExcerpts] = useState(() => records.map(record => record.title));
@@ -20,7 +21,7 @@ export function RuthlessExport({records, revised}: {records: SourceUpdate[]; rev
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       setMessage('Download requested. In RUTHLESS open Document intake → Import from Ray.');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not export reports.');
+      setMessage(errorText(error));
     } finally {
       setBusy(false);
     }

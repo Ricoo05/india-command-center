@@ -3,7 +3,7 @@ import { Viewer, Cartesian3, Color, GeographicTilingScheme, UrlTemplateImageryPr
 import { createReliefProvider, fadeRelief } from './EarthRelief';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 import countryLabels from './world-labels.json';
-import type { Location, Observation } from '../shared/model';
+import { shortPlaceName, type Location, type Observation } from '../shared/model';
 import type { PublicCamera } from '../shared/camera';
 import type { TrafficRecord } from '../shared/tracking';
 import {roadFlow,roadFlowStyles,type RoadStation} from '../shared/road-conditions';
@@ -14,6 +14,7 @@ import { OpenTerrain } from './workbench/OpenTerrain';
 import { ImageryDetail } from './workbench/ImageryDetail';
 import type { CameraPose } from '../shared/viewpoint';
 import {geometryPoints,type Annotation,type Coordinate,type Drawing} from '../shared/annotations';
+import { errorText } from './error-text';
 export type MapView={lat:number;lon:number;metersPerPixel:number;camera:CameraPose};
 function capturedCamera(v:Viewer):CameraPose{const p=v.camera.positionCartographic,d=v.camera.directionWC,u=v.camera.upWC;return {lon:CesiumMath.toDegrees(p.longitude),lat:CesiumMath.toDegrees(p.latitude),height:p.height,direction:[d.x,d.y,d.z],up:[u.x,u.y,u.z]};}
 function cameraOptions(pose:CameraPose){return {destination:Cartesian3.fromDegrees(pose.lon,pose.lat,pose.height),orientation:{direction:new Cartesian3(...pose.direction),up:new Cartesian3(...pose.up)}};}
@@ -306,7 +307,7 @@ function GlobeView({ location, observations, showEvents, showMap, mode = 'Satell
         select.current({ name: `${lat.toFixed(4)}°, ${lon.toFixed(4)}°`, lat, lon, source: 'Globe selection · WGS84 ellipsoid' });
       }, ScreenSpaceEventType.LEFT_CLICK);
       setReady(true);
-    } catch (err) { setError(`The 3D globe could not start. Enable WebGL in your browser. ${err instanceof Error ? err.message : ''}`); }
+    } catch (err) { setError(`The 3D globe could not start. Enable WebGL in your browser. ${errorText(err)}`); }
     return () => { clearTimeout(loadingDeadline);clearTimeout(detailTimer);removeResize?.();removeInput?.();refreshView.current=()=>{};deferDetail.current=()=>{};handler?.destroy(); instance?.destroy(); viewer.current = null;markers.current=null;trafficMarkers.current=null;buildingShapes.current=null;googleTiles.current=null;googleRequest.current=null; };
   }, []);
   useEffect(()=>refreshView.current(),[ultraDetail]);
@@ -375,7 +376,7 @@ function GlobeView({ location, observations, showEvents, showMap, mode = 'Satell
   useEffect(() => {
     const v = viewer.current; if (!v || !ready) return;
     v.entities.removeAll();
-    if(selectionMarker)v.entities.add({ id: 'selection', position: Cartesian3.fromDegrees(location.lon, location.lat), point: { pixelSize: 11, color: Color.fromCssColorString('#66e5d4'), outlineColor: Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Infinity }, label: { text: location.name.split(',')[0], font: '13px sans-serif', style: LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4, pixelOffset: new Cartesian2(0, -25), disableDepthTestDistance: Infinity } });
+    if(selectionMarker)v.entities.add({ id: 'selection', position: Cartesian3.fromDegrees(location.lon, location.lat), point: { pixelSize: 11, color: Color.fromCssColorString('#66e5d4'), outlineColor: Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Infinity }, label: { text: shortPlaceName(location.name), font: '13px sans-serif', style: LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4, pixelOffset: new Cartesian2(0, -25), disableDepthTestDistance: Infinity } });
     v.scene.requestRender();
   },[location,ready,selectionMarker]);
   useEffect(()=>{

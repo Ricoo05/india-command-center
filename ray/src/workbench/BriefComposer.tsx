@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Copy, Download, ExternalLink, FilePenLine, Save, X, ArrowUp, ArrowDown } from 'lucide-react';
-import { blankBrief, briefReport, briefSchema, postLength, verificationStates, type Brief } from '../../shared/brief';
+import { blankBrief, briefReport, briefSchema, draftSchema, postLength, verificationStates, type Brief } from '../../shared/brief';
 import type { Location } from '../../shared/model';
 import type { Investigation } from '../../shared/investigation';
 import { incidentTitle, type IncidentReport } from '../../shared/incidents';
@@ -11,7 +11,7 @@ const savedDraftKey=(id:string)=>workingDraftKey+'.'+id;
 function recoverDraft(key:string,fallback:Brief){
  try{
   const value=JSON.parse(localStorage.getItem(key)||'null');
-  const parsed=briefSchema.safeParse(value);
+  const parsed=draftSchema.safeParse(value);
   if(!parsed.success||fallback.id&&value.id!==fallback.id)return fallback;
   return {...parsed.data,id:typeof value.id==='string'?value.id:undefined};
  }catch{return fallback;}
@@ -20,7 +20,7 @@ export function BriefComposer({location,incident,startingDraft}:{location:Locati
  const [recoveryKey,setRecoveryKey]=useState(()=>startingDraft?.id?savedDraftKey(startingDraft.id):workingDraftKey);
  const [record,setRecord]=useState<Brief>(()=>recoverDraft(recoveryKey,startingDraft??blankBrief(location)));
  const [records,setRecords]=useState<Brief[]>([]),[investigations,setInvestigations]=useState<Investigation[]>([]),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);
- useEffect(()=>{const controller=new AbortController();void Promise.all(['/api/briefs','/api/investigations'].map(async url=>{const response=await fetch(url,{signal:controller.signal});if(!response.ok)throw Error('Saved research could not be loaded.');return response.json();})).then(([briefs,research])=>{setRecords(briefs);setInvestigations(research);}).catch(error=>{if(!controller.signal.aborted)setMessage(String(error));});return()=>controller.abort();},[]);
+ useEffect(()=>{const controller=new AbortController();void Promise.all(['/api/briefs','/api/investigations'].map(async url=>{const response=await fetch(url,{signal:controller.signal});if(!response.ok)throw Error('Saved research could not be loaded.');return response.json();})).then(([briefs,research])=>{setRecords(briefs);setInvestigations(research);}).catch(error=>{if(!controller.signal.aborted)setMessage(errorText(error));});return()=>controller.abort();},[]);
  useEffect(()=>{try{localStorage.setItem(recoveryKey,JSON.stringify(record));}catch{setMessage('Browser recovery storage is full. Use Save draft to retain this brief in the local database.');}},[record,recoveryKey]);
  function openSaved(found:Brief){
   if(!found.id)return;
@@ -31,7 +31,7 @@ export function BriefComposer({location,incident,startingDraft}:{location:Locati
  }
  function change(patch:Partial<Brief>){setRecord(old=>({...old,...patch}));setDirty(true);}
  function post(index:number,patch:Partial<Brief['posts'][number]>){change({posts:record.posts.map((item,i)=>i===index?{...item,...patch}:item)});}
- async function save(){setBusy(true);setMessage('');try{const response=await fetch('/api/briefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});const value=await response.json();if(!response.ok)throw Error(value.error||'Draft could not be saved.');setRecord(value);setRecords(old=>[value,...old.filter(item=>item.id!==value.id)]);setDirty(false);setMessage('Draft saved locally and included in research backups.');}catch(error){setMessage(String(error));}finally{setBusy(false);}}
+ async function save(){setBusy(true);setMessage('');try{const response=await fetch('/api/briefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});const value=await response.json();if(!response.ok)throw Error(value.error||'Draft could not be saved.');setRecord(value);setRecords(old=>[value,...old.filter(item=>item.id!==value.id)]);setDirty(false);setMessage('Draft saved locally and included in research backups.');}catch(error){setMessage(errorText(error));}finally{setBusy(false);}}
  async function copy(text:string){try{await navigator.clipboard.writeText(text);setMessage('Copied. Review the sources and uncertainty before publishing manually.');}catch{setMessage('Clipboard permission was unavailable. Select the preview text or export the brief.');}}
  function reorder(index:number,direction:number){const posts=[...record.posts];[posts[index],posts[index+direction]]=[posts[index+direction],posts[index]];change({posts});}
  const alreadyAttached=!!incident&&record.posts[0].sources.some(source=>source.url===incident.sourceUrl);
@@ -72,3 +72,4 @@ export function BriefComposer({location,incident,startingDraft}:{location:Locati
 })}<div className="brief-checklist"><h3>Before publishing <span>{checked}/4</span></h3>{([['originalSources','I checked the original sources'],['timeAndPlace','I checked the event time and location'],['uncertainty','I stated uncertainty and separated inference'],['mediaRights','I checked rights for any attached media']] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={record.checklist[key]} onChange={e=>change({checklist:{...record.checklist,[key]:e.target.checked}})}/>{label}</label>)}<p>These are your review notes. OMNIS does not independently verify a claim because a box is checked.</p></div><a href="https://x.com/compose/post" target="_blank" rel="noreferrer" className="secondary-action"><ExternalLink size={15}/>Open X manually</a><p className="brief-count-note">Default: 280 weighted characters. URLs count as 23; Unicode follows twitter-text. <a href="https://docs.x.com/fundamentals/counting-characters" target="_blank" rel="noreferrer">Counting rules</a></p></aside></div><footer className="brief-footer"><button className="primary-action" disabled={busy||!briefSchema.safeParse(record).success} onClick={()=>void save()}><Save size={15}/>{busy?'Saving…':'Save draft'}</button><button className="secondary-action" onClick={()=>downloadReport('omnis-research-brief.md',briefReport(record))}><Download size={15}/>Export research brief</button><span role="status">{message}</span></footer></div>;
 }
 
+import { errorText } from '../error-text';

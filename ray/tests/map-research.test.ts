@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { annotationGeoJSON, geometrySchema, parseAnnotationGeoJSON } from '../shared/annotations.ts';
+import { annotationGeoJSON, annotationInputSchema, geometrySchema, parseAnnotationGeoJSON } from '../shared/annotations.ts';
 import { backupSchema } from '../shared/backup.ts';
 import { geometryMeasure } from '../shared/geo-measure.ts';
 import { viewpointSchema } from '../shared/viewpoint.ts';
@@ -59,4 +59,8 @@ test('old bookmark databases migrate and new viewpoints and annotations survive 
     restored.close();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('an empty polygon ring is refused without an exception',()=>{
+  assert.equal(annotationInputSchema.safeParse({title:'t',geometry:{type:'Polygon',coordinates:[[]]}}).success,false);
 });

@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { get } from 'node:http';
-import { parseCoordinates, freshness, distanceKm } from '../shared/model.ts';
+import { parseCoordinates, freshness, distanceKm, shortPlaceName } from '../shared/model.ts';
+import { errorText } from '../src/error-text.ts';
 import { openDatabase } from '../server/database.ts';
 import { createProviders } from '../server/providers.ts';
 import { createApp } from '../server/app.ts';
@@ -74,4 +75,18 @@ test('API validates input, rejects foreign origins and persists valid records', 
     const coords = await (await fetch(`${base}/api/search?q=19%2C72`)).json() as {results:{lat:number}[]}; assert.equal(coords.results[0].lat,19);
     const offline = await (await fetch(`${base}/api/events`)).json() as {status:string}; assert.equal(offline.status,'OFFLINE');
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); db.close(); }
+});
+
+test('short place names keep both coordinates',()=>{
+  assert.equal(shortPlaceName('Delhi, India'),'Delhi');
+  assert.equal(shortPlaceName('28.6139, 77.2090'),'28.6139, 77.2090');
+  assert.equal(shortPlaceName('-90,180 · view'),'-90,180 · view');
+  assert.equal(shortPlaceName('221B, Baker Street'),'221B');
+});
+
+test('errors read as sentences, without internal names',()=>{
+  assert.equal(errorText(new Error('Save failed')),'Save failed');
+  assert.match(errorText(new TypeError('Failed to fetch')),/not responding/);
+  assert.match(errorText(new SyntaxError('Unexpected token')),/could not be read/);
+  assert.match(errorText(new DOMException('signal timed out','TimeoutError')),/too long/);
 });

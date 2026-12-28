@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import twitterText from 'twitter-text';
-import { locationSchema } from './model.ts';
+import { isHttpsUrl, locationSchema } from './model.ts';
 import { publisherTimestampLabel, type SourceUpdate } from './updates.ts';
 
 export const verificationStates=['unverified','reviewed','corroborated','confirmed','disputed','outdated'] as const;
 const source=z.object({
- title:z.string().max(500),url:z.url().max(2000).refine(value=>new URL(value).protocol==='https:'),verification:z.enum(verificationStates),observedAt:z.string().max(100),
+ title:z.string().max(500),url:z.url().max(2000).refine(isHttpsUrl),verification:z.enum(verificationStates),observedAt:z.string().max(100),
  publisher:z.string().max(150).optional(),publisherTime:z.string().max(240).optional(),retrievedAt:z.iso.datetime().optional(),
 });
 export const briefSchema=z.object({
@@ -15,6 +15,12 @@ export const briefSchema=z.object({
  checklist:z.object({originalSources:z.boolean(),timeAndPlace:z.boolean(),uncertainty:z.boolean(),mediaRights:z.boolean()}),
  contextOnly:z.boolean().optional(),
  origin:z.literal('ai').optional(),
+});
+// Work in progress may still have a blank title or source link. Recover it rather than losing it.
+const unfinished=z.string().max(100000);
+export const draftSchema=briefSchema.extend({
+ title:unfinished,eventTime:unfinished,uncertainty:unfinished,limit:briefSchema.shape.limit.catch(280),
+ posts:z.array(z.object({...briefSchema.shape.posts.element.shape,text:unfinished,sources:z.array(source.extend({title:unfinished,url:unfinished,observedAt:unfinished}))})).min(1),
 });
 export type Brief=z.infer<typeof briefSchema>&{id?:string;updatedAt?:string};
 export function postLength(text:string){return twitterText.parseTweet(text).weightedLength;}

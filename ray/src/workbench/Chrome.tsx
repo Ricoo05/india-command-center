@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { Component, useEffect, useRef, useState } from 'react';
 import { X, GripVertical, Maximize, Maximize2, Minimize } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+// Without this, one screen that fails to load or draw would leave the whole window blank.
+export class Recover extends Component<{what:string;children:ReactNode},{failed:boolean}> {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){
+    if(!this.state.failed)return this.props.children;
+    return <div className="load-failed" role="alert"><h3>{this.props.what} could not open</h3><p>Ray may have been updated or stopped. Saved work stays on this computer. If reloading does not help, close Ray and open it again.</p><button className="primary-action" onClick={()=>window.location.reload()}>Reload Ray</button></div>;
+  }
+}
 export function EmptyState({title,children,action}:{title:string;children:ReactNode;action?:ReactNode}) {
   return <div className="empty-state"><h3>{title}</h3><div className="empty-description">{children}</div>{action&&<div className="empty-actions">{action}</div>}</div>;
 }

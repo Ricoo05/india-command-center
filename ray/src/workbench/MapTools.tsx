@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {annotationColors,parseAnnotationGeoJSON,type Geometry} from '../../shared/annotations';
 import {measureText} from '../../shared/geo-measure';
 import type {useAnnotations} from './useAnnotations';
@@ -10,7 +10,8 @@ export function MapTools({tools,onView}:Props){
   useEffect(()=>{setTitle(selected?.title??'');setNote(selected?.note??'');setColor(selected?.color??annotationColors[0]);},[selected]);
   const draft=tools.drawing,minimum=draft?.kind==='Point'?1:draft?.kind==='LineString'?2:3;
   const geometry:Geometry|undefined=draft&&draft.points.length>=minimum?draft.kind==='Point'?{type:'Point',coordinates:draft.points[0]}:draft.kind==='LineString'?{type:'LineString',coordinates:draft.points}:{type:'Polygon',coordinates:[[...draft.points,draft.points[0]]]}:undefined;
-  async function save(){const shape=geometry??selected?.geometry;if(!shape)return;await tools.save({title:title.trim()||'Research '+shape.type,note,color,geometry:shape,...(selected?.sourceUrl?{sourceUrl:selected.sourceUrl}:{})},draft?undefined:selected?.id);}
+  const saving=useRef(false);
+  async function save(){const shape=geometry??selected?.geometry;if(!shape||saving.current)return;saving.current=true;try{await tools.save({title:title.trim()||'Research '+shape.type,note,color,geometry:shape,...(selected?.sourceUrl?{sourceUrl:selected.sourceUrl}:{})},draft?undefined:selected?.id);}finally{saving.current=false;}}
   async function read(file?:File){setPreview(null);setFileError('');if(!file)return;if(file.size>500000){setFileError('Choose a GeoJSON file smaller than 500 KB.');return;}try{const raw=JSON.parse(await file.text()),records=parseAnnotationGeoJSON(raw);setPreview({raw,count:records.length});}catch{setFileError('Use a FeatureCollection of 2D WGS84 points, lines or closed polygons. Up to 100 features and 5,000 coordinates are supported.');}}
   return <div className="map-tools-panel">
     <p>Research annotations are your own marks. They are separate from source-reported events.</p>
