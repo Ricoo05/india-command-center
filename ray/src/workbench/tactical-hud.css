@@ -19,34 +19,34 @@
   --hud-hair-bright: #324258;
   --hud-edge-metal: rgba(211, 220, 233, 0.06);
 
-  --hud-ink: #e4ebf4;
-  --hud-ink-2: #b9c5d6;
-  --hud-ink-muted: #8b9bb1;
-  --hud-ink-dim: #73849b;
+  --hud-ink: #eaf0f7;
+  --hud-ink-2: #c6d1df;
+  --hud-ink-muted: #a3b2c6;
+  --hud-ink-dim: #95a5ba;
 
   /* Muted cyan selection (low saturation) */
   --hud-accent: #6ab4c7;
-  --hud-accent-hi: #96cfdd;
-  --hud-accent-soft: rgba(106, 180, 199, 0.13);
-  --hud-accent-border: rgba(106, 180, 199, 0.48);
+  --hud-accent-hi: #a5d8e5;
+  --hud-accent-soft: rgba(106, 180, 199, 0.14);
+  --hud-accent-border: rgba(106, 180, 199, 0.56);
   --hud-accent-solid: #16333d;
   --hud-accent-solid-hi: #1e4552;
   --hud-on-accent: #06080b;
 
   /* Amber uncertainty / stale / unverified */
-  --hud-amber: #d4a359;
-  --hud-amber-soft: rgba(212, 163, 89, 0.12);
-  --hud-amber-border: rgba(212, 163, 89, 0.45);
+  --hud-amber: #dfb168;
+  --hud-amber-soft: rgba(223, 177, 104, 0.13);
+  --hud-amber-border: rgba(223, 177, 104, 0.52);
 
   /* Labeled error */
-  --hud-red: #d97575;
-  --hud-red-soft: rgba(217, 117, 117, 0.13);
-  --hud-red-border: rgba(217, 117, 117, 0.48);
+  --hud-red: #e58989;
+  --hud-red-soft: rgba(229, 137, 137, 0.14);
+  --hud-red-border: rgba(229, 137, 137, 0.54);
 
   /* Connected / healthy */
-  --hud-ok: #78b8a2;
-  --hud-ok-soft: rgba(120, 184, 162, 0.11);
-  --hud-ok-border: rgba(120, 184, 162, 0.4);
+  --hud-ok: #86c7b0;
+  --hud-ok-soft: rgba(134, 199, 176, 0.12);
+  --hud-ok-border: rgba(134, 199, 176, 0.48);
 
   /* Local stacks only */
   --hud-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
@@ -86,10 +86,10 @@
   --hud-hair-bright: #24643a;
   --hud-edge-metal: rgba(74, 222, 128, 0.08);
 
-  --hud-ink: #9bf5b7;
-  --hud-ink-2: #57da84;
-  --hud-ink-muted: #39ad62;
-  --hud-ink-dim: #2b894c;
+  --hud-ink: #b2f8c8;
+  --hud-ink-2: #7ae59f;
+  --hud-ink-muted: #5ed487;
+  --hud-ink-dim: #4ec277;
 
   --hud-accent: #4ade80;
   --hud-accent-hi: #86efac;
@@ -147,8 +147,22 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [role="separator"]:focus-visible {
-  outline: 1px solid var(--hud-accent);
-  outline-offset: 1px;
+  outline: 2px solid var(--hud-accent-hi);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 2;
+}
+
+.hud-ribbon :focus-visible,
+.hud-keys :focus-visible,
+.hud-left-rail .rail-modules :focus-visible,
+.hud-left-rail .category-rail :focus-visible,
+.hud-queue-tabs :focus-visible,
+.hud-qrow:focus-visible,
+.hud-queue-foot :focus-visible,
+.hud-ledger-row:focus-visible,
+.hud-inspector .inspector-tabs :focus-visible {
+  outline-offset: -2px;
 }
 
 a {
@@ -219,7 +233,7 @@ input[type="checkbox"] {
 .workbench.hud-console {
   position: relative;
   display: grid;
-  grid-template-rows: 38px minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   width: 100vw;
   height: 100dvh;
@@ -236,7 +250,7 @@ input[type="checkbox"] {
   display: flex;
   align-items: stretch;
   gap: 0;
-  height: 38px;
+  height: 44px;
   padding: 0;
   background: var(--hud-panel);
   border-bottom: 1px solid var(--hud-hair-bright);
@@ -260,7 +274,7 @@ input[type="checkbox"] {
 }
 
 .hud-brand-cell {
-  width: 220px;
+  width: 248px;
   padding: 0 10px;
   background: var(--hud-strip);
 }
@@ -296,19 +310,19 @@ input[type="checkbox"] {
 
 .top-command.hud-ribbon .wordmark small {
   font-family: var(--hud-mono);
-  font-size: 9px;
-  letter-spacing: 0.12em;
+  font-size: 11px;
+  letter-spacing: 0.08em;
   color: var(--hud-accent-hi);
 }
 
 .hud-label {
   font-family: var(--hud-sans);
-  font-size: 8.5px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--hud-ink-dim);
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .hud-val {
@@ -316,11 +330,11 @@ input[type="checkbox"] {
   align-items: center;
   gap: 5px;
   font-family: var(--hud-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--hud-ink);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .hud-sq {
@@ -386,9 +400,9 @@ input[type="checkbox"] {
 
 .top-command.hud-ribbon .command-source span {
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--hud-ink-2);
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .top-command.hud-ribbon .command-source small {
@@ -439,11 +453,11 @@ input[type="checkbox"] {
   background: var(--hud-strip);
   border: 1px solid var(--hud-hair-bright);
   color: var(--hud-ink-2);
-  height: 22px;
-  min-width: 24px;
-  padding: 0 5px;
+  height: 24px;
+  min-width: 26px;
+  padding: 0 6px;
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .top-command.hud-ribbon .location-results {
@@ -475,15 +489,15 @@ input[type="checkbox"] {
   width: auto;
   height: auto;
   padding: 0 9px;
-  min-width: 34px;
+  min-width: 36px;
   background: transparent;
   border: 0;
   border-left: 1px solid var(--hud-hair);
   color: var(--hud-ink-2);
   font-family: var(--hud-sans);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   cursor: pointer;
   flex-shrink: 0;
@@ -503,9 +517,9 @@ input[type="checkbox"] {
 
 .hud-keys .notification-count {
   font-family: var(--hud-mono);
-  font-size: 9px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-  padding: 0 3px;
+  padding: 0 4px;
   background: var(--hud-accent-soft);
   border: 1px solid var(--hud-accent-border);
   color: var(--hud-accent-hi);
@@ -515,14 +529,14 @@ input[type="checkbox"] {
   display: none;
   align-items: center;
   gap: 5px;
-  padding: 0 9px;
+  padding: 0 10px;
   background: var(--hud-strip);
   border: 0;
   border-right: 1px solid var(--hud-hair);
   color: var(--hud-ink);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   flex-shrink: 0;
 }
@@ -534,7 +548,7 @@ input[type="checkbox"] {
   grid-column: 1 / -1;
   grid-row: 2;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   width: 100%;
   height: 100%;
@@ -545,7 +559,7 @@ input[type="checkbox"] {
 }
 
 .workbench.inspector-open .work-area.hud-body {
-  grid-template-columns: 220px minmax(0, 1fr) var(--inspector-width, 280px);
+  grid-template-columns: 248px minmax(0, 1fr) var(--inspector-width, 308px);
 }
 
 .hud-head {
@@ -554,14 +568,14 @@ input[type="checkbox"] {
   justify-content: space-between;
   gap: 6px;
   flex: none;
-  height: 22px;
+  height: 26px;
   padding: 0 8px;
   background: var(--hud-strip);
   border-bottom: 1px solid var(--hud-hair);
   font-family: var(--hud-sans);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--hud-ink-muted);
 }
@@ -616,13 +630,13 @@ input[type="checkbox"] {
   display: none;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
+  height: 40px;
   padding: 0 10px;
   background: var(--hud-strip);
   border-bottom: 1px solid var(--hud-hair-bright);
   font-family: var(--hud-mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  letter-spacing: 0.06em;
   color: var(--hud-ink);
 }
 
@@ -724,8 +738,8 @@ input[type="checkbox"] {
 }
 
 .hud-left-rail .category-rail header {
-  min-height: 22px;
-  height: 22px;
+  min-height: 26px;
+  height: 26px;
   padding: 0 8px;
   gap: 6px;
   display: flex;
@@ -733,9 +747,9 @@ input[type="checkbox"] {
   background: var(--hud-strip);
   border-bottom: 1px solid var(--hud-hair);
   color: var(--hud-ink-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.06em;
 }
 .hud-left-rail .category-rail header svg { color: var(--hud-accent); }
 .hud-left-rail .category-rail header small { display: none; }
@@ -748,8 +762,8 @@ input[type="checkbox"] {
 .hud-left-rail .category-row {
   display: flex;
   align-items: stretch;
-  min-height: 26px;
-  height: 26px;
+  min-height: 28px;
+  height: 28px;
   padding: 0;
   border-bottom: 1px solid var(--hud-hair);
 }
@@ -794,7 +808,7 @@ input[type="checkbox"] {
 }
 .hud-left-rail .category-open:hover { background: var(--hud-strip); color: var(--hud-ink); }
 .hud-left-rail .category-open span {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -803,7 +817,7 @@ input[type="checkbox"] {
 .hud-left-rail .category-open small { display: none; }
 .hud-left-rail .category-open b {
   font-family: var(--hud-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-ink);
 }
@@ -817,12 +831,12 @@ input[type="checkbox"] {
 }
 
 .hud-left-rail .category-rail footer button {
-  height: 22px;
-  min-height: 22px;
+  height: 26px;
+  min-height: 26px;
   padding: 0;
   font-family: var(--hud-mono);
-  font-size: 9px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   background: var(--hud-inset);
   border: 0;
@@ -846,7 +860,7 @@ input[type="checkbox"] {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   flex: none;
-  height: 25px;
+  height: 28px;
   border-bottom: 1px solid var(--hud-hair);
   background: var(--hud-panel);
 }
@@ -861,15 +875,15 @@ input[type="checkbox"] {
   background: transparent;
   color: var(--hud-ink-muted);
   font-family: var(--hud-sans);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   cursor: pointer;
 }
 .hud-queue-tabs button:last-child { border-right: 0; }
 .hud-queue-tabs button b {
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-ink-2);
 }
@@ -925,16 +939,16 @@ input[type="checkbox"] {
 
 .hud-qrow-top small {
   font-family: var(--hud-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-ink-dim);
   white-space: nowrap;
 }
 
 .hud-qrow strong {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1.32;
   color: var(--hud-ink);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -944,7 +958,7 @@ input[type="checkbox"] {
 
 .hud-qrow-sub {
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--hud-ink-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -953,7 +967,7 @@ input[type="checkbox"] {
 
 .hud-queue-empty {
   padding: 12px 10px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--hud-ink-muted);
   line-height: 1.45;
 }
@@ -966,14 +980,14 @@ input[type="checkbox"] {
 }
 
 .hud-queue-foot button {
-  height: 26px;
-  padding: 0 4px;
+  height: 30px;
+  padding: 0 6px;
   background: var(--hud-strip);
   border: 0;
   border-right: 1px solid var(--hud-hair);
   color: var(--hud-accent-hi);
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0;
   white-space: nowrap;
   cursor: pointer;
@@ -987,11 +1001,11 @@ input[type="checkbox"] {
   display: inline-block;
   font-style: normal;
   font-family: var(--hud-mono);
-  font-size: 8.5px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border: 1px solid var(--hud-hair-bright);
   background: var(--hud-inset);
   color: var(--hud-ink-2);
@@ -1030,7 +1044,7 @@ input[type="checkbox"] {
   grid-column: 2;
   grid-row: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 128px;
+  grid-template-rows: minmax(0, 1fr) 144px;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -1041,7 +1055,7 @@ input[type="checkbox"] {
 }
 
 .primary-workspace.hud-centre.is-activity-collapsed {
-  grid-template-rows: minmax(0, 1fr) 30px;
+  grid-template-rows: minmax(0, 1fr) 33px;
 }
 
 .globe-stage.hud-stage {
@@ -1155,12 +1169,12 @@ input[type="checkbox"] {
 
 .hud-stage .map-modes > span {
   font-family: var(--hud-mono);
-  font-size: 9px;
+  font-size: 11px;
   color: var(--hud-ink-dim);
   border-right-color: var(--hud-hair);
 }
 .hud-stage .map-modes > button {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--hud-ink-2);
   padding: 5px 8px;
 }
@@ -1176,23 +1190,23 @@ input[type="checkbox"] {
   top: 52px;
   left: 14px;
   padding: 4px 8px;
-  background: rgba(6, 8, 11, 0.8);
+  background: rgba(6, 8, 11, 0.85);
   border: 1px solid var(--hud-hair);
   opacity: 1;
 }
-:root[data-night] .hud-stage .map-location-label { background: rgba(3, 9, 5, 0.86); }
+:root[data-night] .hud-stage .map-location-label { background: rgba(3, 9, 5, 0.9); }
 .hud-stage .map-location-label small {
   font-family: var(--hud-mono);
-  font-size: 8.5px;
+  font-size: 10.5px;
   color: var(--hud-ink-dim);
 }
 .hud-stage .map-location-label strong {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--hud-ink);
 }
 .hud-stage .map-location-label span {
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-accent-hi);
 }
@@ -1204,14 +1218,14 @@ input[type="checkbox"] {
   bottom: auto;
   left: auto;
   padding: 4px 8px;
-  background: rgba(6, 8, 11, 0.8);
+  background: rgba(6, 8, 11, 0.85);
   border: 1px solid var(--hud-hair);
   font-family: var(--hud-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--hud-ink-2);
 }
-:root[data-night] .hud-stage .map-telemetry { background: rgba(3, 9, 5, 0.86); }
+:root[data-night] .hud-stage .map-telemetry { background: rgba(3, 9, 5, 0.9); }
 
 .hud-stage .floating-map-controls {
   right: 14px;
@@ -1233,21 +1247,22 @@ input[type="checkbox"] {
   left: 14px;
   bottom: 8px;
   font-family: var(--hud-mono);
-  font-size: 9px;
+  font-size: 10.5px;
+  color: var(--hud-ink-muted);
 }
 
 .hud-stage .map-marker-legend {
   left: 118px;
   bottom: 32px;
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .hud-stage .sky-credit {
   right: 14px;
   bottom: 8px;
   font-family: var(--hud-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   color: var(--hud-ink-dim);
 }
 
@@ -1263,7 +1278,7 @@ input[type="checkbox"] {
   bottom: 68px;
   transform: none;
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11px;
   background: var(--hud-panel);
   border: 1px solid var(--hud-hair-bright);
   color: var(--hud-ink-2);
@@ -1314,8 +1329,8 @@ input[type="checkbox"] {
 }
 
 .hud-activity-head {
-  height: 29px;
-  min-height: 29px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 8px;
   gap: 7px;
   display: flex;
@@ -1323,24 +1338,26 @@ input[type="checkbox"] {
   flex: none;
   background: var(--hud-strip);
   border-bottom: 1px solid var(--hud-hair);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
 }
 
 .hud-activity-head > button,
+.temporal-row.hud-activity-head .event-toggle,
 .hud-activity-head .time-ranges button {
-  height: 20px;
+  height: 24px;
   padding: 0 6px;
   font-family: var(--hud-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  letter-spacing: 0.03em;
   background: transparent;
   border: 1px solid var(--hud-hair);
   color: var(--hud-ink-2);
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .hud-activity-head .time-ranges { display: inline-flex; gap: 0; }
@@ -1352,9 +1369,9 @@ input[type="checkbox"] {
 
 .hud-activity-head .timeline-context {
   font-family: var(--hud-sans);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--hud-ink-dim);
 }
@@ -1362,7 +1379,7 @@ input[type="checkbox"] {
 .hud-activity-head .command-clock {
   margin-left: auto;
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-ink-2);
   display: inline-flex;
@@ -1371,9 +1388,10 @@ input[type="checkbox"] {
 
 .hud-activity-head .feed-freshness {
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--hud-ok);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hud-activity-head .incident-toggle b {
@@ -1383,7 +1401,7 @@ input[type="checkbox"] {
 }
 
 .hud-strip-collapse {
-  width: 22px;
+  width: 26px;
   padding: 0 !important;
   justify-content: center;
 }
@@ -1391,11 +1409,11 @@ input[type="checkbox"] {
 .hud-activity .observation-timeline {
   flex: none;
   padding: 4px 10px;
-  height: 28px;
+  height: 30px;
   background: var(--hud-inset);
   border-bottom: 1px solid var(--hud-hair);
   font-family: var(--hud-mono);
-  font-size: 9px;
+  font-size: 10.5px;
 }
 
 .hud-ledger {
@@ -1409,18 +1427,19 @@ input[type="checkbox"] {
 
 .hud-ledger-row {
   display: grid;
-  grid-template-columns: 112px 68px 136px minmax(0, 1fr);
+  grid-template-columns: 122px 76px 146px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 22px;
+  min-height: 26px;
+  height: 26px;
   padding: 0 10px;
   border: 0;
   border-bottom: 1px solid var(--hud-hair);
   background: transparent;
   color: var(--hud-ink-2);
   text-align: left;
-  font-size: 10.5px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 
@@ -1431,7 +1450,7 @@ input[type="checkbox"] {
 
 .hud-ledger-time {
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-ink-dim);
   white-space: nowrap;
@@ -1441,7 +1460,7 @@ input[type="checkbox"] {
 
 .hud-ledger-pub {
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--hud-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -1458,7 +1477,7 @@ input[type="checkbox"] {
 .hud-ledger-empty {
   padding: 12px;
   font-family: var(--hud-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--hud-ink-muted);
 }
 
@@ -1466,7 +1485,7 @@ input[type="checkbox"] {
    imagery credit and the ledger clear of it. */
 .work-area.hud-body { --dock: 0px; }
 @media (min-width: 1100px) {
-  .work-area.hud-body:has(> .tool-browser) { --dock: min(var(--tool-width, 320px), calc(100vw - 240px)); }
+  .work-area.hud-body:has(> .tool-browser) { --dock: min(var(--tool-width, 320px), calc(100vw - 268px)); }
 }
 .hud-stage :is(.map-toolbar, .map-location-label, .floating-layer-control, .map-source-credit, .map-loading, .imagery-notice) { left: calc(14px + var(--dock)); }
 .hud-stage .map-marker-legend { left: calc(118px + var(--dock)); }
@@ -1478,8 +1497,8 @@ input[type="checkbox"] {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 220px;
-  width: min(var(--tool-width, 320px), calc(100% - 240px));
+  left: 248px;
+  width: min(var(--tool-width, 320px), calc(100% - 268px));
   z-index: 26;
   background: var(--hud-panel);
   border: 0;
@@ -1491,7 +1510,7 @@ input[type="checkbox"] {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(220px + min(var(--tool-width, 320px), calc(100% - 240px)) - 4px);
+  left: calc(248px + min(var(--tool-width, 320px), calc(100% - 268px)) - 4px);
   z-index: 28;
 }
 
@@ -1500,7 +1519,7 @@ input[type="checkbox"] {
   top: 0;
   bottom: 0;
   left: auto;
-  right: calc(var(--inspector-width, 280px) - 3px);
+  right: calc(var(--inspector-width, 308px) - 3px);
   z-index: 28;
 }
 
@@ -1509,7 +1528,7 @@ input[type="checkbox"] {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 128px;
+  bottom: 144px;
   top: auto;
   max-height: 55%;
   z-index: 18;
@@ -1558,12 +1577,12 @@ input[type="checkbox"] {
 .context-inspector.hud-inspector > header > div { min-width: 0; flex: 1; }
 .context-inspector.hud-inspector > header small {
   font-family: var(--hud-mono);
-  font-size: 9px;
-  letter-spacing: 0.11em;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
   color: var(--hud-ink-dim);
 }
 .context-inspector.hud-inspector > header h1 {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--hud-ink);
   line-height: 1.25;
@@ -1575,7 +1594,7 @@ input[type="checkbox"] {
 .context-inspector.hud-inspector .inspector-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  height: 26px;
+  height: 30px;
   flex: none;
   border-bottom: 1px solid var(--hud-hair);
   background: var(--hud-panel);
@@ -1586,9 +1605,9 @@ input[type="checkbox"] {
   border-right: 1px solid var(--hud-hair);
   background: transparent;
   color: var(--hud-ink-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   cursor: pointer;
 }
@@ -1660,11 +1679,11 @@ input[type="checkbox"] {
 }
 
 .hud-matrix th {
-  width: 84px;
+  width: 96px;
   font-family: var(--hud-sans);
-  font-size: 9px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--hud-ink-dim);
   white-space: nowrap;
@@ -1672,12 +1691,12 @@ input[type="checkbox"] {
 
 .hud-matrix td {
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-ink-2);
 }
 
-.hud-mono { font-family: var(--hud-mono); font-size: 9.5px; }
+.hud-mono { font-family: var(--hud-mono); font-size: 11px; }
 
 .hud-review-box {
   display: flex;
@@ -1691,9 +1710,9 @@ input[type="checkbox"] {
 
 .hud-inspector .inspector-content > h2 {
   font-family: var(--hud-sans);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--hud-ink-muted);
   margin: 4px 0 0;
@@ -1710,7 +1729,7 @@ input[type="checkbox"] {
 .hud-inspector .selected-location > svg { color: var(--hud-accent); }
 .hud-inspector .selected-location span {
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1731,7 +1750,7 @@ input[type="checkbox"] {
 }
 .hud-inspector .source-list dd {
   font-family: var(--hud-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1740,14 +1759,14 @@ input[type="checkbox"] {
   background: var(--hud-strip);
   border-top: 1px solid var(--hud-hair);
   font-family: var(--hud-mono);
-  font-size: 9px;
-  letter-spacing: 0.08em;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
   color: var(--hud-ink-dim);
 }
 
 .freshness-tag {
   font-family: var(--hud-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--hud-amber);
   background: var(--hud-amber-soft);
   border: 1px solid var(--hud-amber-border);
@@ -1876,10 +1895,10 @@ input[type="checkbox"] {
 }
 
 .updates-sources summary {
-  padding: 6px 10px;
+  padding: 7px 10px;
   font-family: var(--hud-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--hud-ink-2);
   font-variant-numeric: tabular-nums;
@@ -1899,17 +1918,17 @@ input[type="checkbox"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 6px;
-  padding: 5px 8px;
+  padding: 6px 8px;
   background: var(--hud-panel);
   border: 1px solid var(--hud-hair);
   border-left: 2px solid var(--hud-hair-bright);
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
-.updates-source-row small { grid-column: 1 / -1; font-family: var(--hud-mono); font-size: 9.5px; color: var(--hud-ink-muted); }
+.updates-source-row small { grid-column: 1 / -1; font-family: var(--hud-mono); font-size: 11px; color: var(--hud-ink-muted); }
 .updates-source-row.is-ok { border-left-color: var(--hud-ok); }
 .updates-source-row.is-stale { border-left-color: var(--hud-amber); background: var(--hud-amber-soft); }
 .updates-source-row.is-error { border-left-color: var(--hud-red); background: var(--hud-red-soft); }
-.updates-source-status { font-family: var(--hud-mono); font-size: 9.5px; text-align: right; }
+.updates-source-status { font-family: var(--hud-mono); font-size: 11px; text-align: right; }
 .updates-source-row.is-ok .updates-source-status { color: var(--hud-ok); }
 .updates-source-row.is-error .updates-source-status { color: var(--hud-red); }
 
@@ -1928,15 +1947,15 @@ input[type="checkbox"] {
   background: var(--hud-accent-soft);
   border-left-color: var(--hud-accent);
 }
-.update-meta { font-family: var(--hud-mono); font-size: 10px; color: var(--hud-ink-muted); }
-.updates-list h3 { font-size: 13px; color: var(--hud-ink); margin: 4px 0; overflow-wrap: anywhere; }
-.updates-list article p { font-size: 12px; color: var(--hud-ink-2); margin-bottom: 6px; }
+.update-meta { font-family: var(--hud-mono); font-size: 11px; color: var(--hud-ink-muted); }
+.updates-list h3 { font-size: 13.5px; color: var(--hud-ink); margin: 4px 0; overflow-wrap: anywhere; }
+.updates-list article p { font-size: 12.5px; color: var(--hud-ink-2); margin-bottom: 6px; }
 .update-actions label {
-  padding: 3px 7px;
+  padding: 4px 8px;
   border: 1px solid var(--hud-hair-bright);
   background: var(--hud-strip);
   color: var(--hud-ink-2);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .update-actions label:has(input:checked) {
   border-color: var(--hud-accent);
@@ -1953,8 +1972,8 @@ input[type="checkbox"] {
 }
 .updates-review h3 {
   font-family: var(--hud-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--hud-hair);
@@ -1971,8 +1990,8 @@ input[type="checkbox"] {
 .ray-export summary {
   color: var(--hud-accent-hi);
   font-family: var(--hud-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   font-weight: 700;
 }
@@ -2018,19 +2037,26 @@ input[type="checkbox"] {
    ========================================================================== */
 @media (max-width: 1320px) {
   .hud-optional { display: none; }
-  .hud-brand-cell { width: 214px; }
+  .hud-brand-cell { width: 228px; }
   .work-area.hud-body,
   .workbench.inspector-open .work-area.hud-body {
-    grid-template-columns: 214px minmax(0, 1fr) min(276px, var(--inspector-width, 276px));
+    grid-template-columns: 228px minmax(0, 1fr) min(286px, var(--inspector-width, 286px));
   }
   .workbench:not(.inspector-open) .work-area.hud-body {
-    grid-template-columns: 214px minmax(0, 1fr);
+    grid-template-columns: 228px minmax(0, 1fr);
   }
-  .work-area.hud-body > .tool-browser { left: 214px; }
+  .work-area.hud-body > .tool-browser { left: 228px; }
   .work-area.hud-body > .resize-handle[aria-label="Resize source browser"] {
-    left: calc(214px + min(var(--tool-width, 320px), calc(100% - 220px)) - 4px);
+    left: calc(228px + min(var(--tool-width, 320px), calc(100% - 248px)) - 4px);
   }
-  .hud-ledger-row { grid-template-columns: 98px 62px 110px minmax(0, 1fr); }
+  .hud-ledger-row { grid-template-columns: 108px 72px 120px minmax(0, 1fr); }
+  .hud-activity-head { gap: 4px; padding: 0 6px; }
+  .hud-activity-head .timeline-context { display: none; }
+  .hud-activity-head > button,
+  .temporal-row.hud-activity-head .event-toggle,
+  .hud-activity-head .time-ranges button { padding: 0 5px; font-size: 10.5px; }
+  .hud-activity-head .command-clock,
+  .hud-activity-head .feed-freshness { font-size: 10.5px; }
 }
 
 @media (max-width: 1099px) {
@@ -2124,8 +2150,8 @@ input[type="checkbox"] {
   .hud-stage .map-toolbar { top: 6px; left: 6px; right: 6px; flex-wrap: wrap; }
   .hud-stage .map-modes > span,
   .hud-stage .map-view-actions :is(.map-traffic, .map-close-up) span { display: none; }
-  .hud-stage .map-modes > button { padding: 4px 5px; font-size: 9.5px; }
-  .hud-stage .map-location-label { top: 76px; left: 8px; }
+  .hud-stage .map-modes > button { padding: 5px 6px; font-size: 11px; }
+  .hud-stage .map-location-label { top: 88px; left: 8px; }
   .hud-stage .map-telemetry { display: none; }
   .hud-stage .map-marker-legend { display: none; }
   .hud-stage .sky-credit { display: none; }
@@ -2141,7 +2167,7 @@ input[type="checkbox"] {
   .hud-activity-head .timeline-context { display: none; }
 
   .hud-ledger-row {
-    grid-template-columns: 76px 56px minmax(0, 1fr);
+    grid-template-columns: 96px 66px minmax(0, 1fr);
     height: auto;
     min-height: 30px;
     padding: 4px 8px;
@@ -2167,6 +2193,12 @@ input[type="checkbox"] {
   .updates-review { border-left: 0; border-top: 1px solid var(--hud-hair-bright); }
 }
 
+@media (max-height: 599px) {
+  .workbench.hud-console {
+    min-height: 0;
+  }
+}
+
 @media (max-height: 540px) {
   .primary-workspace.hud-centre {
     grid-template-rows: minmax(0, 1fr) 86px;
@@ -2180,9 +2212,12 @@ input[type="checkbox"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
   *, *::before, *::after {
     animation: none !important;
+    animation-duration: 0ms !important;
     transition: none !important;
+    transition-duration: 0ms !important;
     scroll-behavior: auto !important;
   }
 }
