@@ -48,7 +48,9 @@ export function createCollectionServer({directory,serveAssets=async()=>false,med
     try{
       const port=server.address()?.port,host=`127.0.0.1:${port}`,origin=`http://${host}`;
       const count=name=>req.rawHeaders.filter((_,i)=>i%2===0&&req.rawHeaders[i].toLowerCase()===name).length;
-      if(req.socket.localAddress!=='127.0.0.1'||req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host||count('host')!==1||!['same-origin','none',undefined].includes(req.headers['sec-fetch-site']))return send(res,403,{error:'local_origin_required'});
+      // Ray's link opens the start page from another local port. Its data, other pages and frames stay refused.
+      const fromLink=req.method==='GET'&&req.url==='/'&&req.headers['sec-fetch-site']==='same-site'&&req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='document';
+      if(req.socket.localAddress!=='127.0.0.1'||req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!==host||count('host')!==1||!fromLink&&!['same-origin','none',undefined].includes(req.headers['sec-fetch-site']))return send(res,403,{error:'local_origin_required'});
       if(await mediaService(req,res,origin))return;
       if(await intelligenceService(req,res,origin))return;
       if(req.url==='/api/collection/status'&&req.method==='GET')return send(res,200,{enabled:true,mode:'read-only',sourceId:COLLECTION_SOURCE.id});

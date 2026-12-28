@@ -88,3 +88,12 @@ test('client checks transport metadata and streamed response limits without usin
     }}));
   }
 });
+test('another app on this computer can open the start page by link, and nothing else',async t=>{
+  const server=createCollectionServer({directory:'unused',serveAssets:async(req,res)=>{res.writeHead(200);res.end('page');return true;}});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const visit=(change={},url='/',method='GET')=>new Promise((done,fail)=>http.request({host:'127.0.0.1',port:server.address().port,path:url,method,agent:false,
+    headers:{'Sec-Fetch-Site':'same-site','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document',...change}},res=>{res.resume();done(res.statusCode);}).on('error',fail).end());
+  assert.equal(await visit(),200);
+  for(const [change,url,method] of [[{'Sec-Fetch-Site':'cross-site'}],[{'Sec-Fetch-Dest':'iframe'}],[{'Sec-Fetch-Mode':'cors','Sec-Fetch-Dest':'empty'}],[{},'/api/ray/feed'],[{},'/api/collection/status'],[{},'/ai.html'],[{},'/','POST']])
+    assert.equal(await visit(change,url,method),403,JSON.stringify([change,url,method]));
+});
