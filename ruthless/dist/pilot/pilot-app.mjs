@@ -6,13 +6,14 @@
 import {
   BRIEF_FIELD_LABELS,
   CONFIDENCE_OPTIONS,
+  FILE_LIMIT_TEXT,
   MAX_EVIDENCE_BATCH,
-  MAX_FILE_BYTES,
   MAX_FINDINGS,
   MAX_PASSWORD_LEN,
   MIN_PASSWORD_LEN,
   ORIGIN_BASIS_OPTIONS,
   RELATION_OPTIONS,
+  SOURCE_FIELD_LABELS,
   actionLabel,
   briefsEqual,
   buildRayUrl,
@@ -21,17 +22,21 @@ import {
   createDraftStore,
   deepClone,
   evidenceRoleLabel,
+  evidenceUpload,
   formatIst,
   h,
   hasAction,
   isAccessOnlyConflict,
   isOfficialEvidence,
   isSharedOrigin,
+  latestLiveCheck,
   normalizeBrief,
-  pilotRequest,
+  pilotRequest as sendPilotRequest,
+  readEvidenceFile,
   reviewStatusLabel,
   roleLabel,
   safeHttpUrl,
+  sharedOriginCount,
   shortHash,
   stateClass,
   stateLabel,
@@ -47,6 +52,9 @@ const drafts = createDraftStore();
 let activeQueueRefresh = null;
 
 const SIGN_OUT_WAIT_MS = 10000;
+const SESSION_CHECK_MS = 60000; // Also notices a session ended elsewhere, such as by an admin or in another tab.
+const SESSION_CHECK_WAIT_MS = 5000;
+const AFTER_ACTIVITY_MS = 250;
 
 const app = {
   mode: 'boot', // boot | unavailable | not_offered | sign_in | must_change_password | app
@@ -126,7 +134,8 @@ function announce(text, { urgent = false } = {}) {
   const target = urgent ? alertEl : liveEl;
   if (!target) return;
   target.textContent = '';
-  setTimeout(() => { target.textContent = text; }, 20);
+  const epoch = app.sessionEpoch;
+  setTimeout(() => { if (app.sessionEpoch === epoch) target.textContent = text; }, 20);
 }
 
 function setNightOps(on) {
@@ -227,6 +236,11 @@ function isSameCase(ctx) {
 }
 
 function advanceSession() {
+  void stopSessionWatch();
+  watch.paused = false;
+  coverScreen(false);
+  if (liveEl) liveEl.textContent = '';
+  if (alertEl) alertEl.textContent = '';
   app.sessionEpoch += 1;
   app.viewEpoch += 1;
   app.casesEpoch += 1;
@@ -274,12 +288,16 @@ function clearCaseMemory({ bumpView = true } = {}) {
 
 function clearAllSessionData() {
   app.cases = [];
+  app.casesLoading = false;
   app.casesError = null;
+  app.queueFilters = { search: '', state: '', assignment: '', kind: '' };
   app.people = [];
+  app.peopleLoading = false;
   app.peopleError = null;
   app.tempPasswordOnce = null;
   app.systemActivity = [];
   app.systemActivityNextBefore = null;
+  app.systemActivityLoading = false;
   app.systemActivityError = null;
   app.rayPort = null;
   app.laterNotices = [];
@@ -316,6 +334,156 @@ function closeActiveDialogs() {
   clear(modalHost);
 }
 
+/** Take everything protected off the screen and out of memory. Only this person's unsaved text stays, in memory. */
+function endSessionHere(title, message, { keepText = true } = {}) {
+  const saved = keepText && stashUnsavedText();
+  advanceSession();
+  closeActiveDialogs();
+  app.session = null;
+  clearAllSessionData();
+  app.mode = 'sign_in';
+  setNotice('warn', title, message + (saved ? ' Your unsaved text is held in memory for this account only until you sign back in.' : ''));
+  render({ focusId: 'pilot-username' });
+}
+
+/* ==========================================================================
+   Session watch. The server decides when a session ends. The page asks without
+   extending it: at the idle deadline, after activity, every minute, and whenever
+   the tab comes back.
+   ========================================================================== */
+const watch = { timer: null, due: 0, running: null, again: false, paused: false, focused: null };
+
+/** Every request goes through here, because using the server moves the idle deadline. */
+async function pilotRequest(path, options) {
+  const res = await sendPilotRequest(path, options);
+  if (res.ok && path !== '/api/pilot/session') scheduleSessionCheck(AFTER_ACTIVITY_MS);
+  return res;
+}
+
+function sessionDeadline(session) {
+  const deadline = Math.min(Date.parse(session.idleExpiresAt), Date.parse(session.expiresAt));
+  // A missing or malformed deadline cannot authorize showing a case.
+  return Number.isFinite(deadline) ? deadline : 0;
+}
+
+function scheduleSessionCheck(delay) {
+  if (!app.session || watch.paused) return;
+  const due = Date.now() + delay;
+  if (watch.timer !== null && watch.due <= due) return;
+  clearTimeout(watch.timer);
+  watch.due = due;
+  watch.timer = setTimeout(() => {
+    watch.timer = null;
+    void checkSession();
+  }, delay);
+}
+
+function startSessionWatch() {
+  if (!app.session) return false;
+  const left = sessionDeadline(app.session) - Date.now();
+  if (left <= 0) {
+    endSessionHere('Session ended', 'Your session has ended. Sign in again.');
+    return false;
+  }
+  watch.paused = false;
+  clearTimeout(watch.timer);
+  watch.timer = null;
+  scheduleSessionCheck(Math.min(left, SESSION_CHECK_MS));
+  return true;
+}
+
+/**
+ * Cancel the check and wait until it is gone. A "signed out" reply also clears the browser's cookie,
+ * so an old one must never arrive after a newer session has started.
+ */
+async function stopSessionWatch() {
+  clearTimeout(watch.timer);
+  watch.timer = null;
+  watch.again = false;
+  const running = watch.running;
+  if (!running) return;
+  running.abort.abort();
+  await running.done;
+}
+
+/** Hide the page while the server is asked whether a session past its deadline is still alive. */
+function coverScreen(on) {
+  const rootEl = document.documentElement;
+  if (on === rootEl.hasAttribute('data-pilot-checking')) return;
+  if (on) {
+    watch.focused = document.activeElement;
+    rootEl.setAttribute('data-pilot-checking', '');
+  } else {
+    rootEl.removeAttribute('data-pilot-checking');
+    if (watch.focused?.isConnected && document.activeElement === document.body) watch.focused.focus();
+    watch.focused = null;
+  }
+}
+
+function checkSession() {
+  if (!app.session || watch.paused) return Promise.resolve();
+  // Keep the deadline armed even when a poll is still awaiting its response.
+  clearTimeout(watch.timer);
+  watch.timer = null;
+  const left = sessionDeadline(app.session) - Date.now();
+  if (left <= 0) coverScreen(true);
+  else scheduleSessionCheck(left);
+  if (watch.running) {
+    watch.again = true;
+    return watch.running.done;
+  }
+  const running = { abort: new AbortController(), startedBeforeDeadline: left > 0 };
+  running.done = askAboutSession(running);
+  watch.running = running;
+  return running.done;
+}
+
+async function askAboutSession(running) {
+  const { session, sessionEpoch } = app;
+  const res = await sendPilotRequest('/api/pilot/session', { signal: running.abort.signal, timeoutMs: SESSION_CHECK_WAIT_MS });
+  watch.running = null;
+  const again = watch.again;
+  watch.again = false;
+  // Signed out, signed in again or changed the password meanwhile: this answer is about an older session.
+  if (running.abort.signal.aborted || app.session !== session || app.sessionEpoch !== sessionEpoch) {
+    return;
+  }
+  if (res.ok && res.data?.signedIn === true && res.data.person?.id === session.person.id) {
+    // A reply sampled before expiry may arrive after it. Keep the case covered
+    // while a new request checks whether another tab extended the session.
+    if (running.startedBeforeDeadline && Date.now() >= sessionDeadline(session)) return checkSession();
+    session.idleExpiresAt = res.data.idleExpiresAt;
+    session.expiresAt = res.data.expiresAt;
+    if (!startSessionWatch()) return;
+    const shown = document.getElementById('pilot-idle-expiry');
+    if (shown) shown.textContent = idleExpiryText();
+  } else if (res.ok && res.data?.signedIn === true) {
+    drafts.clearForOtherPerson(res.data.person?.id);
+    endSessionHere('Signed in elsewhere', 'Another account signed in from this browser, so this session ended.', { keepText: false });
+  } else if (res.ok && res.data?.signedIn === false) {
+    endSessionHere('Session ended', 'Your session has ended. Sign in again.');
+  } else if (Date.now() >= sessionDeadline(session)) {
+    // No answer, and the last one said the session would be over by now.
+    endSessionHere('Session could not be confirmed', 'The idle time ran out and the pilot server did not confirm your session. Sign in again.');
+  } else {
+    if (!startSessionWatch()) return;
+  }
+  coverScreen(false);
+  if (again) scheduleSessionCheck(AFTER_ACTIVITY_MS);
+}
+
+function idleExpiryText() {
+  return app.session?.idleExpiresAt ? formatIst(app.session.idleExpiresAt, { timeOnly: true }) : 'Unavailable';
+}
+
+/** Browsers pause timers in hidden tabs and while the computer sleeps, so ask again on return. */
+function onReturn() {
+  if (document.visibilityState === 'visible') void checkSession();
+}
+document.addEventListener('visibilitychange', onReturn);
+window.addEventListener('focus', onReturn);
+window.addEventListener('pageshow', onReturn);
+
 /**
  * Central handler for session/permission failures returned by any endpoint.
  * Returns true if the error transitioned app state (or was from a stale session/case)
@@ -327,19 +495,7 @@ function handleCommonErrors(res, ctx = null) {
     if (ctx && !isSameSessionAnyMode(ctx)) {
       return true;
     }
-    const saved = stashUnsavedText();
-    advanceSession();
-    closeActiveDialogs();
-    app.session = null;
-    clearAllSessionData();
-    app.mode = 'sign_in';
-    setNotice(
-      'warn',
-      code === 'session_ended' ? 'Session ended' : 'Sign-in required',
-      (res.error?.message || 'Please sign in again.') +
-        (saved ? ' Your unsaved text is held in memory for this account only until you sign back in.' : '')
-    );
-    render({ focusId: 'pilot-username' });
+    endSessionHere(code === 'session_ended' ? 'Session ended' : 'Sign-in required', res.error?.message || 'Please sign in again.');
     return true;
   }
   if (res.status === 403 && code === 'password_change_required') {
@@ -351,6 +507,7 @@ function handleCommonErrors(res, ctx = null) {
     closeActiveDialogs();
     if (app.session) app.session.mustChangePassword = true;
     app.mode = 'must_change_password';
+    if (!startSessionWatch()) return true;
     setNotice('warn', 'Password change required', res.error?.message || 'Change your temporary password before continuing.');
     render({ focusId: 'pilot-cur-pw' });
     return true;
@@ -430,6 +587,7 @@ async function bootstrap() {
     return;
   }
   applySignedInSession(res.data);
+  if (!app.session) return;
   if (!app.session.mustChangePassword) {
     await loadCases();
   }
@@ -447,6 +605,7 @@ function applySignedInSession(data) {
     idleExpiresAt: data.idleExpiresAt || null,
     expiresAt: data.expiresAt || null,
   };
+  if (!startSessionWatch()) return;
   if (app.session.mustChangePassword) {
     app.mode = 'must_change_password';
     return;
@@ -469,6 +628,8 @@ async function handleSignIn(username, password, formErrorEl, submitBtn) {
     app.pendingSignOut = null;
     if (app.sessionEpoch !== signInEpoch) return;
   }
+  await stopSessionWatch();
+  if (app.sessionEpoch !== signInEpoch) return;
   const res = await pilotRequest('/api/pilot/session', {
     method: 'POST',
     body: { username: username.trim(), password },
@@ -488,13 +649,14 @@ async function handleSignIn(username, password, formErrorEl, submitBtn) {
   }
   app.notice = null;
   applySignedInSession(res.data);
+  if (!app.session) return;
   if (!app.session.mustChangePassword) {
     announce(`Signed in as ${app.session.person.name} (${roleLabel(app.session.person.role)}).`);
     await loadCases();
   } else {
     announce('Signed in. You must change your temporary password before continuing.');
   }
-  render({ focusId: app.session.mustChangePassword ? 'pilot-cur-pw' : 'pilot-main' });
+  if (app.session) render({ focusId: app.session.mustChangePassword ? 'pilot-cur-pw' : 'pilot-main' });
 }
 
 async function handleChangePassword(currentPassword, newPassword, confirmPassword, errorEl, submitBtn) {
@@ -509,6 +671,9 @@ async function handleChangePassword(currentPassword, newPassword, confirmPasswor
   }
   const ctx = captureRequestContext();
   submitBtn.disabled = true;
+  watch.paused = true;
+  await stopSessionWatch();
+  if (!isSameSessionAnyMode(ctx)) return;
   const res = await pilotRequest('/api/pilot/password', {
     method: 'POST',
     body: { currentPassword, newPassword },
@@ -517,6 +682,7 @@ async function handleChangePassword(currentPassword, newPassword, confirmPasswor
   if (!isSameSessionAnyMode(ctx)) return;
   if (!res.ok) {
     if (handleCommonErrors(res, ctx)) return;
+    if (!startSessionWatch()) return;
     errorEl.textContent = res.error?.message || 'Could not change password.';
     announce(errorEl.textContent, { urgent: true });
     return;
@@ -528,6 +694,7 @@ async function handleChangePassword(currentPassword, newPassword, confirmPasswor
     idleExpiresAt: res.data.idleExpiresAt || null,
     expiresAt: res.data.expiresAt || null,
   };
+  if (!startSessionWatch()) return;
   app.mode = 'app';
   closeActiveDialogs();
   setNotice('ok', 'Password updated', 'Your password was changed and other sessions were signed out.');
@@ -1541,7 +1708,15 @@ async function openRayImportDialog(opener) {
       const addedN = (intake.added || []).length;
       const heldN = (intake.alreadyHeld || []).length;
       const missN = (intake.missing || []).length;
-      setNotice('ok', 'Ray intake finished', `Added ${addedN}, already held ${heldN}${missN ? `, missing ${missN}` : ''}.`, { caseId: dialogCtx.caseId });
+      const differ = (intake.alreadyHeld || []).map(item => item.evidenceId)
+        .filter(id => latestLiveCheck(res.data.case, id)?.result === 'different');
+      setNotice(
+        differ.length ? 'warn' : 'ok',
+        'Ray intake finished',
+        `Added ${addedN}, already held ${heldN}${missN ? `, missing ${missN}` : ''}.` +
+          (differ.length ? ` Ray lists different source details for ${differ.join(', ')}, which came from a file. Review before relying on ${differ.length === 1 ? 'it' : 'them'}.` : ''),
+        { caseId: dialogCtx.caseId }
+      );
       render();
     },
   },
@@ -1698,26 +1873,24 @@ function openFileImportDialog(opener) {
     updateBtn();
     const file = fileInput.files?.[0];
     if (!file) return;
-    if (file.size > MAX_FILE_BYTES) {
-      errEl.textContent = 'File is larger than 2 MB.';
+    const { batch: data, error } = await readEvidenceFile(file);
+    // The dialog closed, the session ended or another file was chosen while this one was being read.
+    if (!isSameCase(dialogCtx) || fileInput.files?.[0] !== file) return;
+    if (error) {
+      errEl.textContent = error;
       return;
     }
-    try {
-      const data = JSON.parse(await file.text());
-      if (!data || !Array.isArray(data.records) || data.records.length === 0) {
-        errEl.textContent = 'Expected a Ray export JSON object containing a non-empty "records" list.';
-        return;
-      }
-      if (data.records.length > MAX_EVIDENCE_BATCH) {
-        errEl.textContent = `This batch has ${data.records.length} records. The limit is ${MAX_EVIDENCE_BATCH} at a time.`;
-        return;
-      }
-      parsedBatch = data;
-      renderPreview();
-      updateBtn();
-    } catch {
-      errEl.textContent = 'Could not read this file as JSON.';
+    if (!data || !Array.isArray(data.records) || data.records.length === 0) {
+      errEl.textContent = 'Expected a Ray export JSON object containing a non-empty "records" list.';
+      return;
     }
+    if (data.records.length > MAX_EVIDENCE_BATCH) {
+      errEl.textContent = `This batch has ${data.records.length} records. The limit is ${MAX_EVIDENCE_BATCH} at a time.`;
+      return;
+    }
+    parsedBatch = data;
+    renderPreview();
+    updateBtn();
   });
 
   const form = h('form', {
@@ -1731,7 +1904,7 @@ function openFileImportDialog(opener) {
       const res = await pilotRequest(`/api/pilot/cases/${encodeURIComponent(dialogCtx.caseId)}/evidence/file`, {
         method: 'POST',
         ifMatch: dialogVersion,
-        body: { batch: parsedBatch, acknowledged: true },
+        body: evidenceUpload(parsedBatch),
       });
       if (isAuthInterruption(res)) {
         handleCommonErrors(res, dialogCtx);
@@ -1770,7 +1943,7 @@ function openFileImportDialog(opener) {
     },
   },
     h('div', { className: 'pilot-field' },
-      h('label', { for: 'pilot-ev-file' }, 'Ray export JSON file (up to 2 MB)'),
+      h('label', { for: 'pilot-ev-file' }, `Ray export JSON file (up to ${FILE_LIMIT_TEXT})`),
       fileInput,
       h('p', { className: 'pilot-field-help' }, 'Works offline without Ray. The server records this intake as "file".')
     ),
@@ -2226,7 +2399,6 @@ function renderForcedPasswordChange() {
 
 function renderTopBar() {
   const person = app.session?.person;
-  const idleText = app.session?.idleExpiresAt ? formatIst(app.session.idleExpiresAt, { timeOnly: true }) : 'Unavailable';
 
   return h('header', { className: 'pilot-topbar' },
     h('div', { className: 'pilot-topbar-brand' },
@@ -2245,7 +2417,7 @@ function renderTopBar() {
     ),
     h('div', { className: 'pilot-topbar-cell is-expiry' },
       h('span', { className: 'pilot-topbar-kicker' }, 'Idle timeout'),
-      h('span', { className: 'pilot-topbar-val' }, idleText)
+      h('span', { id: 'pilot-idle-expiry', className: 'pilot-topbar-val' }, idleExpiryText())
     ),
     h('div', { className: 'pilot-topbar-spacer' }),
     h('div', { className: 'pilot-topbar-actions' },
@@ -3096,12 +3268,37 @@ function renderReadOnlyBrief(brief, evidence) {
   );
 }
 
+/** What live Ray said about a record that came from a file. The file's own details above stay as they arrived. */
+function renderLiveCheck(ev, check) {
+  const when = `${formatIst(check.at)} · ${check.by?.name || 'Unknown'}`;
+  if (check.result === 'confirmed') {
+    return h('div', { className: 'pilot-correction-item' },
+      h('strong', null, `Source confirmed by live Ray · ${when}: `),
+      'Ray lists this record with the same source details as the file.'
+    );
+  }
+  const shown = value => (value === '' || value === null || value === undefined ? 'none' : String(value));
+  return h('div', { className: 'pilot-banner is-error pilot-live-check' },
+    h('div', { className: 'pilot-banner-body' },
+      h('strong', null, `Ray lists different source details · ${when}`),
+      h('p', null, 'The file’s details are kept as they arrived. Review the difference before relying on this record.'),
+      h('dl', { className: 'pilot-ev-grid' },
+        (check.differences || []).map(name => h('div', null,
+          h('dt', null, SOURCE_FIELD_LABELS[name] || name),
+          h('dd', { className: 'pilot-break' }, `File: ${shown(ev.original?.[name])}`),
+          h('dd', { className: 'pilot-break' }, `Ray: ${shown(check.record?.[name])}`)
+        ))
+      )
+    )
+  );
+}
+
 function renderEvidenceTab(c) {
   const wrap = h('section', { className: 'pilot-pane' });
   const canAdd = hasAction(c, 'add_evidence');
   const canCorrect = hasAction(c, 'correct_evidence');
   const evidence = Array.isArray(c.evidence) ? c.evidence : [];
-  const groupCounts = computeOriginGroups(evidence);
+  const groupCounts = computeOriginGroups(evidence, c);
   const rayUrl = buildRayUrl(app.rayPort);
 
   wrap.appendChild(
@@ -3150,8 +3347,9 @@ function renderEvidenceTab(c) {
   const list = h('div', { className: 'pilot-evidence-list' });
   for (const ev of evidence) {
     const orig = ev.original || {};
-    const official = isOfficialEvidence(ev);
-    const shared = isSharedOrigin(ev, groupCounts);
+    const check = latestLiveCheck(c, ev.id);
+    const official = isOfficialEvidence(ev, check);
+    const shared = isSharedOrigin(ev, groupCounts, check);
     const url = safeHttpUrl(orig.url);
     const intake = ev.intake || {};
     const corrections = Array.isArray(ev.corrections) ? ev.corrections : [];
@@ -3163,11 +3361,13 @@ function renderEvidenceTab(c) {
       h('div', { className: 'pilot-row-between' },
         h('div', { className: 'pilot-row' },
           h('span', { className: 'pilot-badge' }, ev.id),
-          h('span', { className: `pilot-badge${official ? ' is-official' : ''}` }, evidenceRoleLabel(ev)),
+          h('span', { className: `pilot-badge${official ? ' is-official' : ''}` }, evidenceRoleLabel(ev, check)),
           orig.synthetic ? h('span', { className: 'pilot-badge is-training' }, 'Training') : null,
-          shared ? h('span', { className: 'pilot-badge is-changes' }, `Shared origin (${groupCounts.get((curOrigin.group || orig.originGroup || '').toLowerCase())} records)`) : null,
-          h('span', { className: `pilot-badge${intake.method === 'file' ? ' is-changes' : ' is-approved'}` },
-            intake.method === 'file' ? 'File import · unverified origin' : 'Ray feed'
+          shared ? h('span', { className: 'pilot-badge is-changes' }, `Shared origin (${sharedOriginCount(ev, groupCounts, check)} records)`) : null,
+          h('span', { className: `pilot-badge${intake.method !== 'file' || check?.result === 'confirmed' ? ' is-approved' : check ? ' is-error' : ' is-changes'}` },
+            intake.method !== 'file' ? 'Ray feed'
+              : !check ? 'File import · unverified origin'
+                : check.result === 'confirmed' ? 'File import · source confirmed by Ray' : 'File import · Ray differs'
           ),
           ev.replaces ? h('span', { className: 'pilot-badge is-changes' }, `Replaces ${ev.replaces}`) : null,
           ev.replacedBy ? h('span', { className: 'pilot-badge is-changes' }, `Updated by ${ev.replacedBy}`) : null
@@ -3203,6 +3403,7 @@ function renderEvidenceTab(c) {
       orig.revisionNote
         ? h('div', { className: 'pilot-field-help' }, h('strong', null, 'Revision note: '), orig.revisionNote)
         : null,
+      check ? renderLiveCheck(ev, check) : null,
       corrections.length > 0
         ? h('div', { className: 'pilot-form' },
             corrections.map(fix =>

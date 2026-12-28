@@ -152,6 +152,12 @@ interface MockServerState {
   lastIfMatch: string;
   lastExportQuery: string;
   lastReviewBody: Record<string, unknown> | null;
+  /** When set, sessions really expire: 30 minutes after the last request that is not a session check. */
+  clock?: { now: number; used: number };
+  sessionChecks?: number;
+  heldSessionGets?: Gate[];
+  /** Bytes of each evidence file request, as received. */
+  fileUploads?: number[];
 }
 
 const PEOPLE: Record<string, Person> = {
@@ -406,7 +412,25 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
       return;
     }
 
+    const IDLE = 30 * 60_000;
+    if (state.clock && state.signedInAs && state.clock.now >= state.clock.used + IDLE) state.signedInAs = null;
+    if (state.clock && !(p === '/api/pilot/session' && method === 'GET')) state.clock.used = state.clock.now;
+    const deadlines = {
+      idleExpiresAt: new Date((state.clock?.used ?? Date.now()) + IDLE).toISOString(),
+      expiresAt: new Date((state.clock ? START : Date.now()) + 8 * 60 * MINUTE).toISOString(),
+    };
+
     if (p === '/api/pilot/session' && method === 'GET') {
+      state.sessionChecks = (state.sessionChecks || 0) + 1;
+      const held = state.heldSessionGets?.shift();
+      if (held) {
+        const answer = state.signedInAs
+          ? { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false, ...deadlines }
+          : { contract: 'pilot-1', signedIn: false };
+        await held.wait();
+        sendJson(res, 200, answer);
+        return;
+      }
       if (state.notOffered) {
         sendJson(res, 404, { error: 'route_not_found', message: 'Pilot not enabled.' });
         return;
@@ -420,8 +444,7 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
         signedIn: true,
         person: state.signedInAs,
         mustChangePassword: state.mustChangePassword,
-        idleExpiresAt: '2026-12-28T12:30:00.000Z',
-        expiresAt: '2026-12-28T18:00:00.000Z',
+        ...deadlines,
       });
       return;
     }
@@ -439,8 +462,7 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
         signedIn: true,
         person,
         mustChangePassword: state.mustChangePassword,
-        idleExpiresAt: '2026-12-28T12:30:00.000Z',
-        expiresAt: '2026-12-28T18:00:00.000Z',
+        ...deadlines,
       });
       return;
     }
@@ -468,7 +490,7 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
 
     if (p === '/api/pilot/password' && method === 'POST') {
       state.mustChangePassword = false;
-      sendJson(res, 200, { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false });
+      sendJson(res, 200, { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false, ...deadlines });
       return;
     }
 
@@ -604,6 +626,17 @@ async function startMockPilotServer(state: MockServerState): Promise<http.Server
       c.updatedAt = '2026-12-28T10:28:00.000Z';
       c.updatedBy = { id: caller.id, name: caller.name };
       sendJson(res, 200, { case: projectCase(c, caller) }, { ETag: `"${c.version}"` });
+      return;
+    }
+
+    const fileIntakeMatch = /^\/api\/pilot\/cases\/([^/]+)\/evidence\/file$/.exec(p);
+    if (fileIntakeMatch && method === 'POST') {
+      const size = Buffer.byteLength(await readBody(req));
+      (state.fileUploads ??= []).push(size);
+      // The same bound as the real server: 2,000,000 bytes for the batch and 1,024 for what surrounds it.
+      if (size > 2_000_000 + 1024) { sendJson(res, 413, { error: 'too_large', message: 'This is too large to send.' }); return; }
+      const c = state.cases[fileIntakeMatch[1]];
+      sendJson(res, 200, { intake: { added: [{ externalRecordId: 'fixture', evidenceId: 'ev-4' }], alreadyHeld: [], missing: [] }, case: projectCase(c, state.signedInAs) }, { ETag: `"${c.version}"` });
       return;
     }
 
@@ -1494,4 +1527,272 @@ test('the history shows why a case was reopened', async ({ page }) => {
     await page.getByRole('tab', { name: /history/i }).click();
     await expect(page.getByText('Reason: The publisher <b>issued</b> a correction.')).toBeVisible();
   });
+});
+
+const START = Date.parse('2026-12-28T10:00:00.000Z');
+const MINUTE = 60_000;
+const UNSAVED = 'Unsaved words for this account only';
+
+/** A page and a server that share a controlled clock. Nothing here waits for real time. */
+async function withClock(page: Page, run: (state: MockServerState, pass: (minutes: number) => Promise<void>) => Promise<void>) {
+  const state = makeInitialState();
+  state.clock = { now: START, used: START };
+  const server = await startMockPilotServer(state);
+  try {
+    await page.clock.install({ time: START });
+    await page.addInitScript(() => {
+      let hidden = false;
+      Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
+      (window as unknown as { setHidden: (on: boolean) => void }).setHidden = on => {
+        hidden = on;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+    });
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, 'asha');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('#pilot-brief-judgment')).toBeVisible();
+    await run(state, async minutes => {
+      state.clock!.now += minutes * MINUTE;
+      await page.clock.runFor(minutes * MINUTE);
+    });
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+const setHidden = (page: Page, on: boolean) => page.evaluate(value => (window as unknown as { setHidden: (on: boolean) => void }).setHidden(value), on);
+async function expectCleared(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.locator('#pilot-username')).toBeFocused();
+  const left = await page.evaluate(() => document.documentElement.outerHTML);
+  for (const text of ['Fictional pipeline incident', 'do not establish a cause', 'Fictional integration desk', 'Asha', UNSAVED]) expect(left).not.toContain(text);
+}
+
+test('an idle session clears the case at its deadline with nobody touching the page', async ({ page }) => {
+  await withClock(page, async (state, pass) => {
+    await page.locator('#pilot-brief-judgment').fill(UNSAVED);
+    await pass(29);
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue(UNSAVED);
+    expect(state.clock!.used, 'checking the session does not extend it').toBe(START);
+    await pass(2);
+    await expectCleared(page);
+
+    // The same account gets its unsaved words back, from memory.
+    await signInUi(page, 'asha');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue(UNSAVED);
+    expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  });
+});
+
+test('a background tab shows nothing when it comes back after the session ended', async ({ page }) => {
+  await withClock(page, async state => {
+    await page.getByRole('button', { name: 'Correct origin' }).first().waitFor({ state: 'detached' });
+    await page.getByRole('tab', { name: /Evidence/ }).click();
+    await page.getByRole('button', { name: 'Correct origin' }).first().click();
+    await expect(page.locator('dialog')).toBeVisible();
+    await setHidden(page, true);
+    // The computer slept: time moved on, and no timer ran.
+    state.clock!.now += 45 * MINUTE;
+    await page.clock.setSystemTime(START + 45 * MINUTE);
+    const gate = createGate();
+    state.heldSessionGets = [gate];
+    await setHidden(page, false);
+    // Covered at once, before the server has even answered.
+    await expect(page.locator('.pilot-case-head h1')).toBeHidden();
+    await expect(page.locator('dialog')).toBeHidden();
+    await gate.entered;
+    gate.release();
+    await expectCleared(page);
+    await expect(page.locator('dialog')).toHaveCount(0);
+  });
+});
+
+for (const extended of [false, true]) {
+  const outcome = extended ? 'another tab extended the session' : 'the session expired';
+  test(`a stale signed-in reply cannot uncover the case when ${outcome}`, async ({ page }) => {
+    await withClock(page, async state => {
+      await page.clock.pauseAt(START + 10_000);
+      const stale = createGate();
+      const fresh = createGate();
+      const deadline = START + 30 * MINUTE;
+      const judgment = page.locator('#pilot-brief-judgment');
+      state.clock!.now = deadline - 1000;
+      await page.clock.setSystemTime(state.clock!.now);
+      state.heldSessionGets = [stale, fresh];
+      try {
+        await setHidden(page, false);
+        await stale.entered;
+        if (extended) state.clock!.used = deadline - 500;
+        state.clock!.now = deadline + 1000;
+        if (extended) {
+          // The visible tab must cover itself even with a check already in flight.
+          await page.clock.runFor(2000);
+        } else {
+          await setHidden(page, true);
+          await page.clock.setSystemTime(state.clock!.now);
+          await setHidden(page, false);
+        }
+        await expect(judgment).toBeHidden();
+        const reply = page.waitForResponse(response => response.url().endsWith('/api/pilot/session'));
+        stale.release();
+        expect(await (await reply).json()).toMatchObject({ signedIn: true, idleExpiresAt: new Date(deadline).toISOString() });
+        await page.clock.runFor(1000);
+        await fresh.entered;
+        await expect(judgment).toBeHidden();
+        fresh.release();
+        if (extended) await expect(judgment).toBeVisible();
+        else await expectCleared(page);
+      } finally {
+        stale.release();
+        fresh.release();
+      }
+    });
+  });
+}
+
+test('ordinary activity moves the shown deadline, and the case stays open until the new one', async ({ page }) => {
+  await withClock(page, async (state, pass) => {
+    const shown = page.locator('#pilot-idle-expiry, .is-expiry .pilot-topbar-val').first();
+    await expect(shown).toHaveText('16:00 IST');
+    await pass(20);
+    await page.locator('#pilot-brief-judgment').fill('Saved at twenty minutes');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Saved as revision 5/ })).toBeVisible();
+    await page.locator('#pilot-brief-judgment').fill(UNSAVED);
+    await page.locator('#pilot-brief-judgment').focus();
+    await page.clock.runFor(1000);
+    await expect(shown).toHaveText('16:20 IST');
+    await expect(page.locator('#pilot-brief-judgment')).toBeFocused();
+    await pass(20);
+    await expect(page.locator('#pilot-brief-judgment'), 'past the first deadline, before the second').toHaveValue(UNSAVED);
+    await pass(11);
+    await expectCleared(page);
+  });
+});
+
+test('an old session answer cannot end a newer session, and another account gets none of the text', async ({ page }) => {
+  await withClock(page, async state => {
+    // The check is answered "signed out", but the answer is still on its way.
+    const gate = createGate();
+    state.heldSessionGets = [gate];
+    await page.locator('#pilot-brief-judgment').fill(UNSAVED);
+    state.signedInAs = null;
+    await setHidden(page, false);
+    await gate.entered;
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expectCleared(page);
+    await signInUi(page, 'asha');
+    await expect(page.getByRole('heading', { name: /Shared case queue/ })).toBeVisible();
+    gate.release();
+    await page.clock.runFor(1000);
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue(UNSAVED);
+
+    // Someone else signs in from another tab of this browser.
+    state.signedInAs = PEOPLE.ravi;
+    await setHidden(page, false);
+    await expectCleared(page);
+    await signInUi(page, 'asha');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue('The reports do not establish a cause.');
+  });
+});
+
+test('a silent server cannot keep a case on screen past the deadline', async ({ page }) => {
+  await withClock(page, async (state, pass) => {
+    await page.route('**/api/pilot/session', route => route.abort());
+    await pass(10);
+    await expect(page.locator('#pilot-brief-judgment'), 'one missed check is not the end of a session').toBeVisible();
+    await pass(21);
+    await expectCleared(page);
+    await expect(page.locator('#pilot-notice')).toContainText('Session could not be confirmed');
+  });
+});
+
+test('a file cannot make itself official or independent, and what live Ray says is shown', async ({ page }) => {
+  const state = makeInitialState();
+  const item = state.cases['case-7f3a91c2d4e5'] as CaseState & { liveChecks?: unknown[] };
+  const held = item.evidence[2];
+  held.origin = { ...held.origin, group: 'a-made-up-group' };
+  held.original = { ...held.original, originGroup: 'a-made-up-group' };
+  const server = await startMockPilotServer(state);
+  const by = { id: PEOPLE.asha.id, name: PEOPLE.asha.name };
+  const card = page.locator('.pilot-ev-card').nth(2);
+  const reopen = async () => {
+    await page.getByRole('button', { name: /queue/i }).first().click();
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await page.getByRole('tab', { name: /Evidence/ }).click();
+  };
+  try {
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, 'asha');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await page.getByRole('tab', { name: /Evidence/ }).click();
+    await expect(card).toBeVisible();
+    await expect(card.getByText('Official release')).toHaveCount(0);
+    await expect(card.getByText('Official status not confirmed')).toBeVisible();
+
+    item.liveChecks = [{ evidenceId: 'ev-3', result: 'different', differences: ['originGroup', 'originBasis'], record: { ...held.original, originGroup: 'fictional-integration-original', originBasis: 'Not established' }, by, at: '2026-12-28T11:00:00.000Z', revision: 4 }];
+    await reopen();
+    await expect(card.getByText('File import · Ray differs')).toBeVisible();
+    await expect(card.getByText('Official release')).toHaveCount(0);
+    await expect(card.getByText('File: a-made-up-group')).toBeVisible();
+    await expect(card.getByText('Ray: fictional-integration-original')).toBeVisible();
+    await expect(card.getByText('Shared origin (3 records)'), 'the source group Ray names still counts').toBeVisible();
+
+    item.liveChecks.push({ evidenceId: 'ev-3', result: 'confirmed', differences: [], record: held.original, by, at: '2026-12-28T11:05:00.000Z', revision: 4 });
+    await reopen();
+    await expect(card.getByText('Official release')).toBeVisible();
+    await expect(card.getByText('File import · source confirmed by Ray')).toBeVisible();
+  } finally {
+    server.close();
+  }
+});
+
+test('the page accepts evidence files up to exactly the size the server accepts', async ({ page }) => {
+  const state = makeInitialState();
+  const server = await startMockPilotServer(state);
+  const LIMIT = 2_000_000;
+  // Made-up text in Hindi, where one letter takes three bytes, padded to an exact number of bytes.
+  const fileOf = (bytes: number) => {
+    const text = (pad: string) => JSON.stringify({ records: [{ externalRecordId: 'fixture', title: 'Size fixture', accessNote: 'Test only.', excerpt: 'कारण अज्ञात है। '.repeat(20_000) + pad }] });
+    const buffer = Buffer.from(text('x'.repeat(bytes - Buffer.byteLength(text('')))));
+    expect(buffer.length).toBe(bytes);
+    return { name: 'fixture.json', mimeType: 'application/json', buffer };
+  };
+  try {
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, 'asha');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await page.getByRole('tab', { name: /Evidence/ }).click();
+    const dialog = page.locator('dialog');
+    const add = dialog.getByRole('button', { name: 'Add file batch' });
+    for (const bytes of [LIMIT - 1, LIMIT]) {
+      await page.locator('#pilot-add-file-btn').click();
+      await dialog.locator('#pilot-ev-file').setInputFiles(fileOf(bytes));
+      await expect(dialog.getByText('File import preview · 1 record')).toBeVisible();
+      await dialog.locator('#pilot-file-ack').check();
+      await add.click();
+      await expect(dialog).toHaveCount(0);
+    }
+    expect(state.fileUploads, 'the wrapper adds 30 bytes and is not counted against the file').toEqual([LIMIT - 1 + 30, LIMIT + 30]);
+
+    await page.locator('#pilot-add-file-btn').click();
+    await dialog.locator('#pilot-file-ack').check();
+    for (const bytes of [LIMIT + 1, 2 * 1024 * 1024]) {
+      await dialog.locator('#pilot-ev-file').setInputFiles(fileOf(bytes));
+      await expect(dialog.locator('.pilot-field-error')).toHaveText('This file is larger than 2 MB (2,000,000 bytes).');
+      await expect(add).toBeDisabled();
+    }
+    // Fits as a file, but would be longer once written out again for sending.
+    const growing = '{"records":[' + Array.from({ length: 90_000 }, () => '1e20').join(',') + '],"pad":"' + 'x'.repeat(1_000_000) + '"}';
+    await dialog.locator('#pilot-ev-file').setInputFiles({ name: 'growing.json', mimeType: 'application/json', buffer: Buffer.from(growing) });
+    await expect(dialog.locator('.pilot-field-error')).toHaveText('This file is larger than 2 MB (2,000,000 bytes).');
+    expect(state.fileUploads).toHaveLength(2);
+    await expect(dialog.getByText('up to 2 MB (2,000,000 bytes)')).toBeVisible();
+  } finally {
+    server.close();
+  }
 });

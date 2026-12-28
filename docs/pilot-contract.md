@@ -125,6 +125,8 @@ The revision says what the content is. The **version** says whether anything abo
 
 **Access changes count too.** Giving or removing access changes the version, so an open approval or edit must be reloaded first (`review.stale-after-member-change`). If `state`, `revision` and `submissionId` in `current` still match what was open, the content and submission are the same, and reloading is enough. If the reviewer is the one who lost access, they get `access_removed` instead. Admins do not send `If-Match` for access changes: each one either applies in full or changes nothing. Disabling an account, resetting its password or switching it between analyst and reviewer does not alter the case version, because it ends that person's sessions. Making someone an admin does, on every case they lose.
 
+**Live source checks do not count.** Comparing a file's record with live Ray (see Evidence) is kept beside the case. It changes no content, so revision, `contentSha256` and version stay the same.
+
 **Order of checks:** host, origin, format and size; session; new password needed; role and case access, including `own_work`; the fields sent; version; state. The first failure is the reply.
 
 ## Evidence
@@ -133,8 +135,8 @@ The revision says what the content is. The **version** says whether anything abo
 - `origin` is the current view of who first reported the information. It starts the same as the original. A correction changes only `origin`, needs a reason, and is kept in `corrections` with who and when.
 - `replaces` and `replacedBy` link a publisher's changed headline or correction to the earlier record, if the case holds it. Both stay.
 - Sending the same record again adds nothing, makes no revision or version, and keeps the first capture with its retrieval time. It appears in `alreadyHeld`. Every intake reply also has `added` and `missing`.
-- For a record from Ray, `original.originBasis` is `Issuing authority` when Ray marks the source as official, and never otherwise. Use it for an official or newsroom label. Read it from `original`, because `origin` can be corrected.
-- If a known ID arrives with different content, the whole request is refused with `evidence_id_reused`.
+- For a record from Ray, `original.originBasis` is `Issuing authority` when Ray marks the source as official, and never otherwise. Use it for an official or newsroom label. Read it from `original`, because `origin` can be corrected. A file can state anything, so for `intake.method` `file` the label counts only when the newest live check is `confirmed`.
+- If a known ID arrives with different content, the whole request is refused with `evidence_id_reused`. The one exception is live Ray meeting a record from a file, below.
 - The same record can be held in more than one case.
 - A case is either training (`training: true`) or real. Training cases accept only made-up records, and real cases accept only real ones. Always label training cases on screen.
 
@@ -143,11 +145,25 @@ There are two ways in:
 1. **From Ray:** list the reports with `GET /api/pilot/ray/feed`, then send the chosen `externalRecordId` values. The server fetches those records from Ray itself, so the browser cannot alter them. IDs that Ray no longer lists come back in `missing`, and the rest are still added.
 2. **From a file:** send the file Ray already exports, unchanged. This works without Ray. The server cannot confirm that a file came from Ray, so `intake.method` is `file`. Show that difference.
 
+**When live Ray lists a record that the case holds from a file**, the file's `original` stays as it is and no evidence is added. The server compares title, publisher, address, report date, language, locator, access note, excerpt, `synthetic`, origin group, basis and note, earlier record and revision note. Only capture details may differ: `assessmentId`, `recordedAt`, the retrieval time, and the time an earlier headline was captured. The result is added to `liveChecks`, which the case and its JSON export carry once there is at least one:
+
+| Field | Meaning |
+| --- | --- |
+| `evidenceId` | The record from the file |
+| `result` | `confirmed`, or `different` |
+| `differences` | The names of the fields that differ, empty when confirmed |
+| `record` | The record exactly as live Ray sent it, with its publisher and retrieval times |
+| `by`, `at`, `revision` | Who asked Ray, when, and the newest revision then |
+
+- The newest check for a record is the one that counts. Asking again and getting the same answer adds nothing.
+- Show `different` for an analyst to review, with both values. Until the origin is corrected, count the record under both source groups, so a file cannot make a repeated story look independent.
+- Checks can only be added while the case can be edited. An export lists every check for the records it holds, including one made after its approval, which the Markdown file says.
+
 ## Requests
 
 - Use the same origin and send JSON.
 - Every `POST`, `PUT`, `PATCH` and `DELETE` needs `Content-Type: application/json`, a JSON body (`{}` if there is nothing to send) and `X-Ruthless-Pilot: 1`.
-- Limits: 2 MB for an evidence file, 256 KB for a brief and 16 KB for anything else. Evidence takes 1 to 50 records at a time.
+- Limits: 2 MB for an evidence file (exactly 2,000,000 bytes of UTF-8, both as a file and as the JSON `batch` that is sent; the server allows 1,024 more bytes for the JSON around it), 256 KB for a brief and 16 KB for anything else. Evidence takes 1 to 50 records at a time.
 - Changes to a case return the whole updated case, so the page can redraw from the reply. `ETag` carries the version.
 - Times are UTC. Show them in India time and label them.
 
@@ -179,7 +195,9 @@ Set-Cookie: ruthless_pilot_4291=<new random value>; Path=/api/pilot; HttpOnly; S
 - Any API request the browser marks as coming from another site or origin (`Sec-Fetch-Site` of `cross-site` or `same-site`) is refused, including reads and downloads.
 - The server never sends headers that let other origins read its replies, and it cannot be shown inside another page.
 
-**Caching.** Every `/api/pilot` reply, including errors and downloads, has `Cache-Control: no-store`. The page must also clear case content from the screen on sign-out or 401, and never save it in browser storage.
+**Caching.** Every `/api/pilot` reply, including errors and downloads, has `Cache-Control: no-store`. The page must also clear case content from the screen on sign-out, on 401 and when the session ends, and never save it in browser storage.
+
+**Noticing the end.** `GET /api/pilot/session` does not extend the session. The page checks after activity, when a hidden tab returns and at the earlier of `idleExpiresAt` and `expiresAt`. At that deadline the page hides the case even if a check is still running. Only a fresh check started after the deadline can show the case again, and only for the same account with both deadlines still ahead. If the server cannot confirm the session, the page clears the case.
 
 **Unsaved text.** After a 401, the page may keep what the person was typing, in memory only. Key it by `person.id` and case `id`, and keep the `version` it was based on. Give it back only when the same person signs in again. If the version has moved on, treat it as a conflict. Drop it when someone else signs in or the person signs out.
 
@@ -280,6 +298,7 @@ Show `temporaryPassword` once and do not store it. `inactiveReason` is `disabled
 | `members` | People with access: `id`, `name`, `role` |
 | `brief` | `title`, `question`, `findings`, `judgment`, `confidence`, `uncertainty` |
 | `evidence` | Every record held in this revision |
+| `liveChecks` | What live Ray said about records from a file, oldest first. Left out when there are none |
 | `reviews` | Every decision, oldest first, with its submission, revision and feedback |
 | `allowedActions` | What this person can do now. Use it to show or enable buttons |
 | `reviewBlocked` | `own_work` when a reviewer worked on the case, otherwise `null` |
@@ -436,7 +455,7 @@ Every error has the same shape, and `message` can be shown as it is:
 
 Each event has a number, time, person, action, case, revision, submission and a short summary. Events cannot be edited or removed through the pilot, and each one is sealed to the one before it. It never contains passwords, session details, feedback or brief text. In a case's own activity, `case.reopened` also has the `reason` that was given. Only analysts and reviewers get it, because it is case content.
 
-- **Case:** `case.created`, `evidence.added`, `evidence.corrected`, `brief.saved`, `case.submitted`, `case.withdrawn`, `review.approved`, `review.changes_requested`, `case.reopened`, `case.exported`, `member.added`, `member.removed`
+- **Case:** `case.created`, `evidence.added`, `evidence.corrected`, `evidence.checked`, `brief.saved`, `case.submitted`, `case.withdrawn`, `review.approved`, `review.changes_requested`, `case.reopened`, `case.exported`, `member.added`, `member.removed`
 - **Admin only:** `session.started`, `session.ended`, `session.failed`, `access.denied`, `person.created`, `person.changed`, `password.changed`, `password.reset`, `backup.created`, `backup.restored`
 
 ## Backup and restore

@@ -1112,3 +1112,11 @@ body.pilot-body {
   color: var(--hud-ink-dim);
   opacity: 1;
 }
+
+/* Past the idle deadline, nothing is readable until the server says the session is alive. */
+[data-pilot-checking] #pilot-root,
+[data-pilot-checking] #pilot-root *,
+[data-pilot-checking] #pilot-modal-host,
+[data-pilot-checking] #pilot-modal-host * {
+  visibility: hidden !important;
+}

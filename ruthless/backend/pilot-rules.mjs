@@ -96,12 +96,21 @@ export function checkRecordIds(ids) {
 
 // Ray stamps every capture with a new retrieval time, and an analyst may already
 // have reviewed the origin. Neither makes a known report a different report.
+const withoutRetrieval = note => note.replace(/ Retrieved [^ ]+\.$/, '');
 function identity(record, sourceSystem) {
   const {assessmentId, recordedAt, originGroup, originBasis, originNote, supersedesExternalRecordId, revisionNote, ...same} = record;
   if (sourceSystem === RAY_SYSTEM) return JSON.stringify([same.title, same.publisher, same.url, same.reportedAt, same.language, same.locator,
-    same.accessNote.replace(/ Retrieved [^ ]+\.$/, ''), same.excerpt, same.synthetic]);
+    withoutRetrieval(same.accessNote), same.excerpt, same.synthetic]);
   return JSON.stringify(Object.entries({...same, recordedAt, originGroup, originBasis, originNote, supersedesExternalRecordId, revisionNote}).sort());
 }
+
+// A file only claims to come from Ray. When Ray itself lists the same record, every field that
+// says what the report is and where it came from is compared. Only capture details may differ.
+const SOURCE_FIELDS = ['title', 'publisher', 'url', 'reportedAt', 'language', 'locator', 'accessNote', 'excerpt', 'synthetic',
+  'originGroup', 'originBasis', 'originNote', 'supersedesExternalRecordId', 'revisionNote'];
+const sourceValue = (record, name) => name === 'accessNote' ? withoutRetrieval(record.accessNote) :
+  name === 'revisionNote' ? record.revisionNote.replace(/ Earlier wording captured [^ ]+\.$/, '') : record[name];
+export const sourceDifferences = (held, live) => SOURCE_FIELDS.filter(name => sourceValue(held, name) !== sourceValue(live, name));
 
 // A link is drawn only between records this case holds, and never in a circle.
 function linkReplacements(evidence) {
@@ -120,9 +129,15 @@ function linkReplacements(evidence) {
 
 export function addRecords(evidence, records, intake) {
   const held = new Map(evidence.filter(item => item.intake.sourceSystem === intake.sourceSystem).map(item => [item.original.externalRecordId, item]));
-  const added = [], alreadyHeld = [], reused = [], items = [...evidence];
+  const added = [], alreadyHeld = [], reused = [], checks = [], items = [...evidence];
   for (const record of records) {
     const externalRecordId = record.externalRecordId, known = held.get(externalRecordId);
+    if (known && known.intake.method === 'file' && intake.method === 'ray_feed') {
+      const differences = sourceDifferences(known.original, record);
+      checks.push({evidenceId:known.id, result:differences.length ? 'different' : 'confirmed', differences, record});
+      alreadyHeld.push({externalRecordId, evidenceId:known.id});
+      continue;
+    }
     if (known) {
       if (identity(known.original, intake.sourceSystem) !== identity(record, intake.sourceSystem)) reused.push(externalRecordId);
       else alreadyHeld.push({externalRecordId, evidenceId:known.id});
@@ -134,5 +149,5 @@ export function addRecords(evidence, records, intake) {
   }
   if (reused.length) fail(409, 'evidence_id_reused', 'A record with this ID is already held with different content. Nothing was added.', {externalRecordIds:reused});
   if (items.length > MAX_EVIDENCE) fail(507, 'storage_full', `A case holds up to ${MAX_EVIDENCE} records. Nothing was added.`);
-  return {evidence:added.length ? linkReplacements(items) : evidence, added, alreadyHeld};
+  return {evidence:added.length ? linkReplacements(items) : evidence, added, alreadyHeld, checks};
 }
