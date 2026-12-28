@@ -1,0 +1,815 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test, expect, type Page } from '@playwright/test';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const RUTHLESS_DIST = path.resolve(__dirname, '../../../ruthless/dist');
+const PILOT_PORT = Number(process.env.PILOT_UI_TEST_PORT || 4491);
+const PILOT_ORIGIN = `http://pilot.localhost:${PILOT_PORT}`;
+const RAY_PORT = 4473;
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'self';";
+
+interface Person {
+  id: string;
+  name: string;
+  username: string;
+  role: 'analyst' | 'reviewer' | 'admin';
+  active?: boolean;
+  inactiveReason?: 'disabled' | 'restored' | null;
+  mustChangePassword?: boolean;
+  createdAt?: string;
+  lastSignInAt?: string | null;
+}
+
+interface Citation {
+  evidenceId: string;
+  relation: 'Supports' | 'Challenges' | 'Context';
+}
+
+interface Brief {
+  title: string;
+  question: string;
+  findings: { text: string; citations: Citation[] }[];
+  judgment: string;
+  confidence: 'Insufficient' | 'Low' | 'Moderate' | 'High';
+  uncertainty: string;
+}
+
+interface EvidenceRecord {
+  id: string;
+  original: {
+    externalRecordId: string;
+    assessmentId: string;
+    title: string;
+    publisher: string;
+    originGroup: string;
+    originBasis: string;
+    originNote: string;
+    url: string;
+    reportedAt: string;
+    recordedAt: string;
+    language: string;
+    locator: string;
+    accessNote: string;
+    excerpt: string;
+    synthetic: boolean;
+    supersedesExternalRecordId: string;
+    revisionNote: string;
+  };
+  intake: {
+    method: 'ray_feed' | 'file';
+    sourceSystem: string;
+    label: string;
+    permissionNote: string;
+    by: { id: string; name: string };
+    at: string;
+    revision: number;
+  };
+  origin: { group: string; basis: string; note: string };
+  corrections: {
+    id: string;
+    by: { id: string; name: string };
+    at: string;
+    revision: number;
+    reason: string;
+    from: { group: string; basis: string; note: string };
+    to: { group: string; basis: string; note: string };
+  }[];
+  replaces: string | null;
+  replacedBy: string | null;
+}
+
+interface CaseState {
+  id: string;
+  title: string;
+  training: boolean;
+  state: 'draft' | 'in_review' | 'changes_requested' | 'approved';
+  version: string;
+  revision: number;
+  contentSha256: string;
+  submission: { id: string; revision: number; at: string; by: { id: string; name: string } } | null;
+  approvedRevision: number | null;
+  createdAt: string;
+  createdBy: { id: string; name: string };
+  updatedAt: string;
+  updatedBy: { id: string; name: string };
+  lastChange: string;
+  members: { id: string; name: string; role: 'analyst' | 'reviewer' | 'admin' }[];
+  brief: Brief;
+  evidence: EvidenceRecord[];
+  reviews: {
+    id: string;
+    submissionId: string;
+    revision: number;
+    decision: 'approve' | 'request_changes';
+    feedback: string;
+    by: { id: string; name: string };
+    at: string;
+  }[];
+  reviewBlocked: 'own_work' | null;
+}
+
+interface MockServerState {
+  notOffered: boolean;
+  signedInAs: Person | null;
+  mustChangePassword: boolean;
+  nextSaveStatus: number | null;
+  nextSaveError: Record<string, unknown> | null;
+  nextReviewError: Record<string, unknown> | null;
+  nextCaseGetError: { status: number; body: Record<string, unknown> } | null;
+  rayUnavailable: boolean;
+  rayIntakeError: { status: number; body: Record<string, unknown> } | null;
+  exportApproved: boolean;
+  cases: Record<string, CaseState>;
+  people: Person[];
+  lastIfMatch: string;
+  lastExportQuery: string;
+  lastReviewBody: Record<string, unknown> | null;
+}
+
+const PEOPLE: Record<string, Person> = {
+  asha: { id: 'person-asha', name: 'Asha (training analyst)', username: 'asha', role: 'analyst', active: true, inactiveReason: null, mustChangePassword: false, createdAt: '2026-12-28T10:00:00.000Z', lastSignInAt: '2026-12-28T10:04:00.000Z' },
+  ravi: { id: 'person-ravi', name: 'Ravi (training reviewer)', username: 'ravi', role: 'reviewer', active: true, inactiveReason: null, mustChangePassword: false, createdAt: '2026-12-28T10:00:00.000Z', lastSignInAt: '2026-12-28T10:04:00.000Z' },
+  meera: { id: 'person-meera', name: 'Meera (training admin)', username: 'meera', role: 'admin', active: true, inactiveReason: null, mustChangePassword: false, createdAt: '2026-12-28T10:00:00.000Z', lastSignInAt: '2026-12-28T10:04:00.000Z' },
+};
+
+function makeInitialState(): MockServerState {
+  const ev1: EvidenceRecord = {
+    id: 'ev-1',
+    original: {
+      externalRecordId: 'training-original',
+      assessmentId: 'public-safety-research',
+      publisher: 'Fictional integration desk',
+      originGroup: 'fictional-integration-original',
+      originBasis: 'Issuing authority',
+      originNote: 'Official fictional notice.',
+      url: 'https://example.org/fixture/notice',
+      reportedAt: '2026-12-28',
+      recordedAt: '2026-12-28',
+      language: 'English / Hindi',
+      locator: 'Paragraph 1',
+      accessNote: 'Synthetic text authored for this prototype; date only. Retrieved 2026-12-28T10:05:00.000Z.',
+      synthetic: true,
+      supersedesExternalRecordId: '',
+      revisionNote: '',
+      title: 'Initial fictional account',
+      excerpt: 'A preliminary fictional account alleges deliberate damage. The cause remains unconfirmed.',
+    },
+    intake: { method: 'ray_feed', sourceSystem: 'omnis-ray-v1', label: 'Ray · Global Updates', permissionNote: 'Analyst confirmed.', by: { id: PEOPLE.asha.id, name: PEOPLE.asha.name }, at: '2026-12-28T10:06:00.000Z', revision: 2 },
+    origin: { group: 'fictional-integration-original', basis: 'Issuing authority', note: '' },
+    corrections: [],
+    replaces: null,
+    replacedBy: 'ev-3',
+  };
+  const ev2: EvidenceRecord = {
+    id: 'ev-2',
+    original: {
+      externalRecordId: 'training-repost',
+      assessmentId: 'public-safety-research',
+      publisher: 'Fictional repost desk',
+      originGroup: 'fictional-integration-original',
+      originBasis: 'Not established',
+      originNote: '',
+      url: '',
+      reportedAt: '2026-12-28',
+      recordedAt: '2026-12-28',
+      language: 'English / Hindi',
+      locator: 'Paragraph 1',
+      accessNote: 'Synthetic text authored for this prototype; no real publisher material.',
+      synthetic: true,
+      supersedesExternalRecordId: '',
+      revisionNote: '',
+      title: 'Repost of the fictional account',
+      excerpt: 'This fictional desk repeats the original account. It supplies no separate evidence.',
+    },
+    intake: { method: 'file', sourceSystem: 'ruthless-training-import-v1', label: 'Synthetic training batch', permissionNote: 'File intake.', by: { id: PEOPLE.asha.id, name: PEOPLE.asha.name }, at: '2026-12-28T10:06:00.000Z', revision: 2 },
+    origin: { group: 'fictional-integration-original', basis: 'Analyst assigned', note: 'Quotes the original word for word.' },
+    corrections: [{
+      id: 'fix-1',
+      by: { id: PEOPLE.asha.id, name: PEOPLE.asha.name },
+      at: '2026-12-28T10:09:00.000Z',
+      revision: 3,
+      reason: 'Read both passages. The repost adds nothing of its own.',
+      from: { group: 'fictional-integration-original', basis: 'Not established', note: '' },
+      to: { group: 'fictional-integration-original', basis: 'Analyst assigned', note: 'Quotes the original word for word.' },
+    }],
+    replaces: null,
+    replacedBy: null,
+  };
+  const ev3: EvidenceRecord = {
+    id: 'ev-3',
+    original: {
+      externalRecordId: 'training-correction',
+      assessmentId: 'public-safety-research',
+      publisher: 'Fictional integration desk',
+      originGroup: 'fictional-integration-original',
+      originBasis: 'Issuing authority',
+      originNote: '',
+      url: '',
+      reportedAt: '2026-12-28',
+      recordedAt: '2026-12-28',
+      language: 'English / Hindi',
+      locator: 'Paragraph 1',
+      accessNote: 'Synthetic correction authored for this prototype.',
+      synthetic: true,
+      supersedesExternalRecordId: 'training-original',
+      revisionNote: 'Publisher withdraws the earlier allegation; earlier excerpt retained.',
+      title: 'Correction to the fictional account',
+      excerpt: 'Correction: the allegation of deliberate damage is withdrawn.',
+    },
+    intake: { method: 'file', sourceSystem: 'ruthless-training-import-v1', label: 'Synthetic training batch', permissionNote: 'File intake.', by: { id: PEOPLE.asha.id, name: PEOPLE.asha.name }, at: '2026-12-28T10:06:00.000Z', revision: 2 },
+    origin: { group: 'fictional-integration-original', basis: 'Issuing authority', note: '' },
+    corrections: [],
+    replaces: 'ev-1',
+    replacedBy: null,
+  };
+
+  return {
+    notOffered: false,
+    signedInAs: null,
+    mustChangePassword: false,
+    nextSaveStatus: null,
+    nextSaveError: null,
+    nextReviewError: null,
+    nextCaseGetError: null,
+    rayUnavailable: false,
+    rayIntakeError: null,
+    exportApproved: false,
+    lastIfMatch: '',
+    lastExportQuery: '',
+    lastReviewBody: null,
+    people: [PEOPLE.asha, PEOPLE.ravi, PEOPLE.meera],
+    cases: {
+      'case-7f3a91c2d4e5': {
+        id: 'case-7f3a91c2d4e5',
+        title: 'Fictional pipeline incident',
+        training: true,
+        state: 'draft',
+        version: '4-9c41d7e2',
+        revision: 4,
+        contentSha256: 'b2a6937db01d46c92b72b6387a767d34d044fc8c29c7dfba3b2f6332115ce0b8',
+        submission: null,
+        approvedRevision: null,
+        createdAt: '2026-12-28T10:05:00.000Z',
+        createdBy: { id: PEOPLE.asha.id, name: PEOPLE.asha.name },
+        updatedAt: '2026-12-28T10:14:00.000Z',
+        updatedBy: { id: PEOPLE.asha.id, name: PEOPLE.asha.name },
+        lastChange: 'brief.saved',
+        members: [
+          { id: PEOPLE.asha.id, name: PEOPLE.asha.name, role: 'analyst' },
+          { id: PEOPLE.ravi.id, name: PEOPLE.ravi.name, role: 'reviewer' },
+        ],
+        brief: {
+          title: 'Fictional pipeline incident',
+          question: 'What do the fictional reports support about the cause?',
+          findings: [{ text: 'First account alleged deliberate damage, later withdrawn.', citations: [{ evidenceId: 'ev-1', relation: 'Context' }, { evidenceId: 'ev-3', relation: 'Challenges' }] }],
+          judgment: 'The reports do not establish a cause.',
+          confidence: 'Low',
+          uncertainty: 'All three records trace back to one fictional desk.',
+        },
+        evidence: [ev1, ev2, ev3],
+        reviews: [],
+        reviewBlocked: null,
+      },
+    },
+  };
+}
+
+function allowedActionsFor(c: CaseState, person: Person): string[] {
+  if (person.role === 'admin') return ['manage_members'];
+  if (person.role === 'reviewer') {
+    if (c.reviewBlocked === 'own_work') return ['export'];
+    if (c.state === 'in_review') return ['review', 'export'];
+    if (c.state === 'approved') return ['reopen', 'export'];
+    return ['export'];
+  }
+  if (c.state === 'draft' || c.state === 'changes_requested') return ['save_brief', 'add_evidence', 'correct_evidence', 'submit', 'export'];
+  if (c.state === 'in_review') return ['withdraw', 'export'];
+  if (c.state === 'approved') return ['reopen', 'export'];
+  return ['export'];
+}
+
+function projectCase(c: CaseState, person: Person) {
+  if (person.role === 'admin') {
+    return {
+      id: c.id,
+      title: c.title,
+      training: c.training,
+      state: c.state,
+      version: c.version,
+      revision: c.revision,
+      approvedRevision: c.approvedRevision,
+      updatedAt: c.updatedAt,
+      updatedBy: c.updatedBy,
+      lastChange: c.lastChange,
+      members: c.members,
+      allowedActions: ['manage_members'],
+    };
+  }
+  return { ...c, allowedActions: allowedActionsFor(c, person) };
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise(resolve => {
+    const chunks: Buffer[] = [];
+    req.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+  });
+}
+
+function mimeFor(file: string): string {
+  if (file.endsWith('.html')) return 'text/html; charset=utf-8';
+  if (file.endsWith('.mjs')) return 'text/javascript; charset=utf-8';
+  if (file.endsWith('.css')) return 'text/css; charset=utf-8';
+  if (file.endsWith('.json')) return 'application/json; charset=utf-8';
+  if (file.endsWith('.png')) return 'image/png';
+  return 'application/octet-stream';
+}
+
+/**
+ * Serves ONLY the exact pilot-1 static allowlist with the strict CSP header.
+ */
+async function startMockPilotServer(state: MockServerState): Promise<http.Server> {
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || '/', PILOT_ORIGIN);
+    const p = url.pathname;
+    const method = (req.method || 'GET').toUpperCase();
+
+    if (p === '/' || p === '/pilot') {
+      res.writeHead(302, { Location: '/pilot/' });
+      res.end();
+      return;
+    }
+
+    // Strict pilot-1 static allowlist
+    let diskFile = '';
+    if (p === '/pilot/') diskFile = path.join(RUTHLESS_DIST, 'pilot/index.html');
+    else if (p === '/tactical-hud.css') diskFile = path.join(RUTHLESS_DIST, 'tactical-hud.css');
+    else if (p === '/assets/ruthless-divine-sovereign-v3.png') diskFile = path.join(RUTHLESS_DIST, 'assets/ruthless-divine-sovereign-v3.png');
+    else if (/^\/pilot\/[A-Za-z0-9_-]+\.(mjs|css|json|html)$/.test(p)) diskFile = path.join(RUTHLESS_DIST, p.slice(1));
+    else if (/^\/pilot\/assets\/[A-Za-z0-9_-]+\.png$/.test(p)) diskFile = path.join(RUTHLESS_DIST, p.slice(1));
+
+    if (diskFile && fs.existsSync(diskFile)) {
+      res.writeHead(200, {
+        'Content-Type': mimeFor(diskFile),
+        'Content-Security-Policy': CSP,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
+      fs.createReadStream(diskFile).pipe(res);
+      return;
+    }
+
+    // API routes (/api/pilot/*)
+    if (!p.startsWith('/api/pilot/')) {
+      sendJson(res, 404, { error: 'route_not_found', message: 'Not found.' });
+      return;
+    }
+
+    if (p === '/api/pilot/session' && method === 'GET') {
+      if (state.notOffered) {
+        sendJson(res, 404, { error: 'route_not_found', message: 'Pilot not enabled.' });
+        return;
+      }
+      if (!state.signedInAs) {
+        sendJson(res, 200, { contract: 'pilot-1', signedIn: false });
+        return;
+      }
+      sendJson(res, 200, {
+        contract: 'pilot-1',
+        signedIn: true,
+        person: state.signedInAs,
+        mustChangePassword: state.mustChangePassword,
+        idleExpiresAt: '2026-12-28T12:30:00.000Z',
+        expiresAt: '2026-12-28T18:00:00.000Z',
+      });
+      return;
+    }
+
+    if (p === '/api/pilot/session' && method === 'POST') {
+      const body = JSON.parse((await readBody(req)) || '{}') as { username?: string; password?: string };
+      const person = PEOPLE[String(body.username || '').trim()];
+      if (!person || !body.password) {
+        sendJson(res, 401, { error: 'sign_in_failed', message: 'Check your username and password.' });
+        return;
+      }
+      state.signedInAs = person;
+      sendJson(res, 200, {
+        contract: 'pilot-1',
+        signedIn: true,
+        person,
+        mustChangePassword: state.mustChangePassword,
+        idleExpiresAt: '2026-12-28T12:30:00.000Z',
+        expiresAt: '2026-12-28T18:00:00.000Z',
+      });
+      return;
+    }
+
+    if (p === '/api/pilot/session' && method === 'DELETE') {
+      state.signedInAs = null;
+      sendJson(res, 200, { signedOut: true });
+      return;
+    }
+
+    if (!state.signedInAs) {
+      sendJson(res, 401, { error: 'signed_out', message: 'Sign in first.' });
+      return;
+    }
+
+    if (p === '/api/pilot/password' && method === 'POST') {
+      state.mustChangePassword = false;
+      sendJson(res, 200, { contract: 'pilot-1', signedIn: true, person: state.signedInAs, mustChangePassword: false });
+      return;
+    }
+
+    if (p === '/api/pilot/cases' && method === 'GET') {
+      const list = Object.values(state.cases).map(c => ({
+        id: c.id,
+        title: c.title,
+        training: c.training,
+        state: c.state,
+        version: c.version,
+        revision: c.revision,
+        approvedRevision: c.approvedRevision,
+        submission: c.submission,
+        reviewBlocked: c.reviewBlocked,
+        updatedAt: c.updatedAt,
+        updatedBy: c.updatedBy,
+        lastChange: c.lastChange,
+        members: c.members,
+      }));
+      sendJson(res, 200, { cases: list });
+      return;
+    }
+
+    if (p === '/api/pilot/ray/feed' && method === 'GET') {
+      if (state.rayUnavailable) {
+        sendJson(res, 503, { error: 'ray_unavailable', message: 'Ray is not responding. Start Ray, or add a file downloaded from Ray.' });
+        return;
+      }
+      sendJson(res, 200, {
+        port: RAY_PORT,
+        omitted: 0,
+        sources: [{ id: 'rbi', name: 'Reserve Bank of India', url: 'https://www.rbi.org.in/', status: 'OK', retrievedAt: '2026-12-28T10:00:00.000Z' }],
+        links: [{ key: 'ray-1111', id: '1', primary: true }, { key: 'ray-2222', id: '2', primary: false }],
+        records: [
+          { externalRecordId: 'ray-1111', assessmentId: 'public-safety-research', synthetic: false, title: 'Fixture: RBI circular', excerpt: 'Official fixture.', publisher: 'Reserve Bank of India', originGroup: 'rbi', url: 'https://example.org/rbi', reportedAt: '2026-12-28', recordedAt: '2026-12-28', language: 'English', locator: 'Date only', accessNote: '2026-12-28 · Date only. Retrieved 2026-12-28T10:00:00.000Z.', supersedesExternalRecordId: '', revisionNote: '' },
+          { externalRecordId: 'ray-2222', assessmentId: 'public-safety-research', synthetic: false, title: 'Fixture: Newsroom notice', excerpt: 'Newsroom fixture.', publisher: 'Example Daily', originGroup: 'daily', url: 'https://example.org/daily', reportedAt: '2026-12-28', recordedAt: '2026-12-28', language: 'English', locator: 'Published', accessNote: 'Published 2026-12-28T09:00:00.000Z. Retrieved 2026-12-28T10:00:00.000Z.', supersedesExternalRecordId: '', revisionNote: '' },
+        ],
+      });
+      return;
+    }
+
+    const caseMatch = /^\/api\/pilot\/cases\/([^/]+)$/.exec(p);
+    if (caseMatch && method === 'GET') {
+      if (state.nextCaseGetError) {
+        const err = state.nextCaseGetError;
+        state.nextCaseGetError = null;
+        sendJson(res, err.status, err.body);
+        return;
+      }
+      const c = state.cases[caseMatch[1]];
+      if (!c) { sendJson(res, 404, { error: 'case_not_found', message: 'Case not found.' }); return; }
+      sendJson(res, 200, { case: projectCase(c, state.signedInAs) }, { ETag: `"${c.version}"` });
+      return;
+    }
+
+    const briefMatch = /^\/api\/pilot\/cases\/([^/]+)\/brief$/.exec(p);
+    if (briefMatch && method === 'PUT') {
+      state.lastIfMatch = String(req.headers['if-match'] || '');
+      if (state.nextSaveStatus) {
+        const st = state.nextSaveStatus;
+        const body = state.nextSaveError || { error: 'session_ended', message: 'Your session ended. Sign in again.' };
+        state.nextSaveStatus = null;
+        state.nextSaveError = null;
+        sendJson(res, st, body);
+        return;
+      }
+      const c = state.cases[briefMatch[1]];
+      c.brief = JSON.parse(await readBody(req)) as Brief;
+      c.revision += 1;
+      c.version = `${c.revision + 1}-9c41d7e2`;
+      c.lastChange = 'brief.saved';
+      c.updatedAt = '2026-12-28T10:28:00.000Z';
+      c.updatedBy = { id: state.signedInAs.id, name: state.signedInAs.name };
+      sendJson(res, 200, { case: projectCase(c, state.signedInAs) }, { ETag: `"${c.version}"` });
+      return;
+    }
+
+    const rayIntakeMatch = /^\/api\/pilot\/cases\/([^/]+)\/evidence\/ray$/.exec(p);
+    if (rayIntakeMatch && method === 'POST') {
+      if (state.rayIntakeError) {
+        const err = state.rayIntakeError;
+        state.rayIntakeError = null;
+        sendJson(res, err.status, err.body);
+        return;
+      }
+      const c = state.cases[rayIntakeMatch[1]];
+      sendJson(res, 200, {
+        intake: { added: [{ externalRecordId: 'ray-1111', evidenceId: 'ev-4' }], alreadyHeld: [], missing: ['ray-2222'] },
+        case: projectCase(c, state.signedInAs),
+      }, { ETag: `"${c.version}"` });
+      return;
+    }
+
+    const submitMatch = /^\/api\/pilot\/cases\/([^/]+)\/submit$/.exec(p);
+    if (submitMatch && method === 'POST') {
+      const c = state.cases[submitMatch[1]];
+      c.state = 'in_review';
+      c.version = '6-9c41d7e2';
+      c.submission = { id: 'sub-51d0c7', revision: c.revision, at: '2026-12-28T10:29:00.000Z', by: { id: state.signedInAs.id, name: state.signedInAs.name } };
+      c.lastChange = 'case.submitted';
+      sendJson(res, 200, { case: projectCase(c, state.signedInAs) }, { ETag: `"${c.version}"` });
+      return;
+    }
+
+    const reviewMatch = /^\/api\/pilot\/cases\/([^/]+)\/reviews$/.exec(p);
+    if (reviewMatch && method === 'POST') {
+      const body = JSON.parse((await readBody(req)) || '{}') as Record<string, unknown>;
+      state.lastReviewBody = body;
+      if (state.nextReviewError) {
+        const err = state.nextReviewError;
+        state.nextReviewError = null;
+        sendJson(res, 409, err);
+        return;
+      }
+      const c = state.cases[reviewMatch[1]];
+      const decision = body.decision === 'request_changes' ? 'request_changes' : 'approve';
+      c.state = decision === 'approve' ? 'approved' : 'changes_requested';
+      if (decision === 'approve') c.approvedRevision = c.revision;
+      c.version = '10-9c41d7e2';
+      c.reviews.push({
+        id: `review-${c.reviews.length + 1}`,
+        submissionId: String(body.submissionId || ''),
+        revision: c.revision,
+        decision,
+        feedback: String(body.feedback || ''),
+        by: { id: state.signedInAs.id, name: state.signedInAs.name },
+        at: '2026-12-28T10:31:00.000Z',
+      });
+      c.lastChange = decision === 'approve' ? 'review.approved' : 'review.changes_requested';
+      sendJson(res, 200, { case: projectCase(c, state.signedInAs) }, { ETag: `"${c.version}"` });
+      return;
+    }
+
+    const revMatch = /^\/api\/pilot\/cases\/([^/]+)\/revisions$/.exec(p);
+    if (revMatch && method === 'GET') {
+      const c = state.cases[revMatch[1]];
+      sendJson(res, 200, {
+        revisions: [{ revision: c.revision, at: c.updatedAt, by: c.updatedBy, change: 'Brief saved', reviewStatus: c.state === 'approved' ? 'approved' : 'not_submitted', contentSha256: c.contentSha256 }],
+      });
+      return;
+    }
+
+    const actMatch = /^\/api\/pilot\/cases\/([^/]+)\/activity$/.exec(p);
+    if (actMatch && method === 'GET') {
+      const c = state.cases[actMatch[1]];
+      sendJson(res, 200, {
+        events: [{ seq: 1, at: c.updatedAt, by: c.updatedBy, action: c.lastChange, caseId: c.id, revision: c.revision, submissionId: c.submission?.id || null, summary: 'Latest recorded step' }],
+        nextBefore: null,
+      });
+      return;
+    }
+
+    const expMatch = /^\/api\/pilot\/cases\/([^/]+)\/export$/.exec(p);
+    if (expMatch && method === 'GET') {
+      state.lastExportQuery = url.search;
+      const working = url.searchParams.get('working') === 'true';
+      const fmt = url.searchParams.get('format') === 'markdown' ? 'markdown' : 'json';
+      const rev = url.searchParams.get('revision') || '4';
+      const c = state.cases[expMatch[1]];
+      if (!working && !state.exportApproved && c.approvedRevision !== Number(rev)) {
+        sendJson(res, 409, {
+          error: 'not_approved',
+          message: `Revision ${rev} is not approved. You can download it as a working copy.`,
+          reviewStatus: 'withdrawn',
+          current: { version: c.version, revision: c.revision, state: c.state, submissionId: null, updatedAt: c.updatedAt, updatedBy: c.updatedBy, lastChange: c.lastChange },
+        });
+        return;
+      }
+      const ext = fmt === 'markdown' ? 'md' : 'json';
+      const label = working ? 'NOT-APPROVED' : 'approved';
+      res.writeHead(200, {
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Type': fmt === 'markdown' ? 'text/markdown; charset=utf-8' : 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${c.id}-r${rev}-${label}.${ext}"`,
+      });
+      res.end(fmt === 'markdown'
+        ? `# ${c.title}\n\n**${working ? 'WORKING COPY, NOT APPROVED' : 'APPROVED'}**\n`
+        : JSON.stringify({ status: working ? 'working_copy' : 'approved', approval: working ? null : { reviewId: 'review-1' }, revision: Number(rev) }));
+      return;
+    }
+
+    if (p === '/api/pilot/people' && method === 'GET') {
+      sendJson(res, 200, { people: state.people });
+      return;
+    }
+
+    if (p === '/api/pilot/activity' && method === 'GET') {
+      sendJson(res, 200, { events: [{ seq: 14, at: '2026-12-28T10:35:00.000Z', by: PEOPLE.asha, action: 'access.denied', caseId: 'case-7f3a91c2d4e5', revision: 4, submissionId: null, summary: 'Tried to review without permission' }], nextBefore: null });
+      return;
+    }
+
+    sendJson(res, 404, { error: 'route_not_found', message: 'Not found.' });
+  });
+
+  await new Promise<void>(resolve => server.listen(PILOT_PORT, '127.0.0.1', resolve));
+  return server;
+}
+
+async function signInUi(page: Page, username: string, password = 'fixture-password-15-chars') {
+  await page.locator('#pilot-username').fill(username);
+  await page.locator('#pilot-password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+test('pilot end-to-end keyboard flow, CSP, approval, and export', async ({ page }) => {
+  const state = makeInitialState();
+  const server = await startMockPilotServer(state);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', msg => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+
+  try {
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+    // Keyboard-only sign-in
+    await page.locator('#pilot-username').focus();
+    await page.keyboard.type('asha');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('fixture-password-15-chars');
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByRole('heading', { name: /Shared case queue/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.getByText('Training case · made-up records only')).toBeVisible();
+
+    // Evidence labels: official vs newsroom read from original.originBasis, plus shared origin & file badge
+    await page.getByRole('tab', { name: /Evidence/ }).click();
+    await expect(page.getByText('Official release').first()).toBeVisible();
+    await expect(page.getByText('Newsroom / secondary')).toBeVisible();
+    await expect(page.getByText('File import · unverified origin').first()).toBeVisible();
+    await expect(page.getByText(/Shared origin \(3 records\)/).first()).toBeVisible();
+
+    // Edit brief and submit for review
+    await page.getByRole('tab', { name: 'Brief & review' }).click();
+    await page.locator('#pilot-brief-judgment').fill('Updated judgment after reading the correction.');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Saved as revision 5/ })).toBeVisible();
+    expect(state.lastIfMatch).toBe('"4-9c41d7e2"');
+    await page.getByRole('button', { name: 'Send for review' }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Sent for review/ })).toBeVisible();
+
+    // Reviewer approves exact revision
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signInUi(page, 'ravi');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    const sourcesCheck = page.locator('#pilot-review-sources');
+    await expect(sourcesCheck).not.toBeChecked();
+    await sourcesCheck.check();
+    await page.getByRole('button', { name: 'Submit review decision' }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Revision approved/ })).toBeVisible();
+    expect(state.lastReviewBody?.sourcesConsidered).toBe(true);
+    expect(state.lastReviewBody?.submissionId).toBe('sub-51d0c7');
+
+    // Verify approved export route omits working=true
+    await page.getByRole('tab', { name: 'Export' }).click();
+    await page.locator('#pilot-export-approved-btn').click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Downloaded approved export/ })).toBeVisible();
+    expect(state.lastExportQuery).not.toContain('working=true');
+
+    // Zero browser storage writes
+    const storageLen = await page.evaluate(() => localStorage.length + sessionStorage.length);
+    expect(storageLen).toBe(0);
+    expect(errors).toEqual([]);
+  } finally {
+    server.close();
+  }
+});
+
+test('401 session expiry restores unsaved text only to same user and flags outdated drafts', async ({ page }) => {
+  const state = makeInitialState();
+  const server = await startMockPilotServer(state);
+  try {
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, 'asha');
+    await page.getByRole('button', { name: 'Open case' }).click();
+
+    await page.locator('#pilot-brief-judgment').fill('Asha private unsaved note');
+    state.nextSaveStatus = 401;
+    state.nextSaveError = { error: 'session_ended', message: 'Your session ended. Sign in again.' };
+    await page.getByRole('button', { name: 'Save draft' }).click();
+
+    // Case content cleared from screen immediately
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByText('Asha private unsaved note')).toHaveCount(0);
+
+    // Same user signs in after case version moved on -> outdated draft conflict banner!
+    state.cases['case-7f3a91c2d4e5'].version = '9-newtoken';
+    state.cases['case-7f3a91c2d4e5'].revision = 6;
+    await signInUi(page, 'asha');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('#pilot-outdated-draft-banner')).toBeVisible();
+    await expect(page.locator('#pilot-brief-judgment')).toHaveValue('The reports do not establish a cause.');
+
+    // Different user signs in after a 401 -> sees ZERO unsaved text from Asha
+    await page.locator('#pilot-brief-judgment').fill('Second unsaved note');
+    state.nextSaveStatus = 401;
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+    await signInUi(page, 'ravi');
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('#pilot-outdated-draft-banner')).toHaveCount(0);
+    await expect(page.getByText('Second unsaved note')).toHaveCount(0);
+  } finally {
+    server.close();
+  }
+});
+
+test('conflicts, 503 ray unavailable, 409 not_approved export, and responsive viewports', async ({ page }) => {
+  const state = makeInitialState();
+  state.cases['case-7f3a91c2d4e5'].state = 'in_review';
+  state.cases['case-7f3a91c2d4e5'].submission = { id: 'sub-51d0c7', revision: 4, at: '2026-12-28T10:15:00.000Z', by: PEOPLE.asha };
+  state.rayUnavailable = true;
+  const server = await startMockPilotServer(state);
+  try {
+    await page.goto(`${PILOT_ORIGIN}/pilot/`);
+    await signInUi(page, 'ravi');
+    await page.getByRole('button', { name: 'Open case' }).click();
+
+    // Conflict after member change preserves reviewer feedback and requires reload
+    state.nextReviewError = {
+      error: 'version_conflict',
+      message: 'The case changed after you opened it. Nothing was saved.',
+      current: { version: '7-9c41d7e2', revision: 4, state: 'in_review', submissionId: 'sub-51d0c7', updatedAt: '2026-12-28T10:18:00.000Z', updatedBy: PEOPLE.meera, lastChange: 'member.added' },
+    };
+    await page.locator('#pilot-review-feedback').fill('Keep this note during conflict');
+    await page.locator('#pilot-review-sources').check();
+    await page.getByRole('button', { name: 'Submit review decision' }).click();
+    await expect(page.locator('#pilot-conflict-banner')).toContainText('Case access changed');
+    await expect(page.locator('#pilot-review-feedback')).toHaveValue('Keep this note during conflict');
+    await page.getByRole('button', { name: 'Reload latest case' }).click();
+    await expect(page.locator('#pilot-review-sources')).not.toBeChecked();
+
+    // Export 409 not_approved offers separate working copy
+    await page.getByRole('tab', { name: 'Export' }).click();
+    await page.locator('#pilot-export-approved-btn').click();
+    await expect(page.locator('#pilot-export-refused')).toContainText('not approved');
+    await page.locator('#pilot-export-refused').getByRole('button', { name: /working copy/i }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: /Downloaded working copy \(NOT APPROVED\)/ })).toBeVisible();
+
+    // Check 1280px, 390px, and 200% zoom have zero horizontal overflow
+    for (const vp of [{ w: 1280, h: 720, dpr: 1 }, { w: 390, h: 844, dpr: 1 }, { w: 720, h: 450, dpr: 2 }]) {
+      await page.setViewportSize({ width: vp.w, height: vp.h });
+      await page.waitForTimeout(100);
+      const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(sw).toBeLessThanOrEqual(vp.w + 2);
+    }
+
+    // Admin sees access only, never brief/evidence content
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signInUi(page, 'meera');
+    await page.getByRole('button', { name: 'Manage access' }).click();
+    await expect(page.getByText('Case access (admin view — content hidden)')).toBeVisible();
+    await expect(page.getByText('All three records trace back to one fictional desk.')).toHaveCount(0);
+
+    // 403 access_removed clears case content immediately
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signInUi(page, 'asha');
+    state.nextCaseGetError = { status: 403, body: { error: 'access_removed', message: 'You no longer have access to this case.' } };
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await expect(page.locator('#pilot-main .pilot-banner', { hasText: 'You no longer have access to this case.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Shared case queue/ })).toBeVisible();
+
+    // 503 ray_unavailable offers JSON file route
+    state.cases['case-7f3a91c2d4e5'].state = 'draft';
+    await page.getByRole('button', { name: 'Open case' }).click();
+    await page.getByRole('tab', { name: /Evidence/ }).click();
+    await page.locator('#pilot-add-ray-btn').click();
+    await expect(page.getByText('Ray is not responding')).toBeVisible();
+    await page.getByRole('button', { name: 'Use exported JSON file instead' }).click();
+    await expect(page.getByRole('heading', { name: 'Add evidence from JSON file' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    server.close();
+  }
+});
