@@ -3,6 +3,7 @@ import {createCollectionServer} from '../collection/local-service.mjs';
 import {serveFrontend} from '../backend/static.mjs';
 import {mediaService} from './media-service.mjs';
 import {rayFeed} from '../collection/ray-feed.mjs';
+import {aiOffStatus} from './ai-off.mjs';
 import {mkdir} from 'node:fs/promises';
 import {openIntelligenceStore} from '../collection/intelligence-store.mjs';
 import {createIntelligenceService} from '../collection/intelligence-service.mjs';
@@ -15,6 +16,7 @@ const journal=openIntelligenceStore({file:fileURLToPath(new URL('../.intelligenc
 const intelligence=createIntelligenceService({store:journal});
 async function handleIntelligence(req,res,origin){
   if(await rayFeed(req,res,origin))return true;
+  if(aiOffStatus(req,res))return true;
   return intelligence.handle(req,res,origin);
 }
 const server=createCollectionServer({directory:fileURLToPath(new URL('../.collection-runtime/',import.meta.url)),serveAssets:serveFrontend,intelligenceService:handleIntelligence,mediaService:mediaService({enabled,apiKey:enabled?process.env.OPENAI_API_KEY:'',directory:fileURLToPath(new URL('../.media-runtime/',import.meta.url))})});
