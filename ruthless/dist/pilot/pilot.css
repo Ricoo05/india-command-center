@@ -1088,3 +1088,27 @@ button.pilot-btn-warn:hover:not(:disabled) {
     scroll-behavior: auto !important;
   }
 }
+
+/* Fields need an edge of at least 3:1 and hint text of at least 4.5:1 against the dark panels. */
+body.pilot-body {
+  --pilot-field-edge: #66788f;
+}
+
+:root[data-night] body.pilot-body {
+  --pilot-field-edge: #3a8f58;
+}
+
+.pilot-body input:not([type="checkbox"]):not([type="radio"]),
+.pilot-body select,
+.pilot-body textarea {
+  border-color: var(--pilot-field-edge);
+}
+
+.pilot-body .pilot-field.has-error input:not([type="checkbox"]):not([type="radio"]) {
+  border-color: var(--hud-red);
+}
+
+.pilot-body ::placeholder {
+  color: var(--hud-ink-dim);
+  opacity: 1;
+}

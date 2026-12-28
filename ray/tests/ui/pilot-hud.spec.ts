@@ -1433,3 +1433,65 @@ test('an admin can change a name and role, sending only what changed', async ({ 
     expect(state.lastPersonPatch).toEqual({ role: 'analyst' });
   });
 });
+
+/** Lowest contrast between each visible field's edge or hint text and what is behind it. */
+const fieldContrast = (page: Page) => page.evaluate(() => {
+  const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const rgba = (color: string) => {
+    pixel.clearRect(0, 0, 1, 1); pixel.fillStyle = color; pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = (top: number[], under: number[]) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const behind = (el: Element | null): number[] => {
+    if (!el) return [0, 0, 0, 1];
+    const color = rgba(getComputedStyle(el).backgroundColor);
+    return color[3] === 1 ? color : over(color, behind(el.parentElement));
+  };
+  const light = (c: number[]) => [0, 1, 2].map(i => c[i] / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a: number[], b: number[]) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+  const scope = document.querySelector('dialog[open]') ?? document.body;
+  const fields = [...scope.querySelectorAll('input:not([type=checkbox]):not([type=radio]),select,textarea')].filter(el => el.getClientRects().length);
+  return {
+    count: fields.length,
+    edge: Math.min(...fields.map(el => { const back = behind(el.parentElement); return ratio(over(rgba(getComputedStyle(el).borderTopColor), back), back); })),
+    hint: Math.min(...fields.map(el => { const back = behind(el), color = rgba(getComputedStyle(el, '::placeholder').color); color[3] *= Number(getComputedStyle(el, '::placeholder').opacity); return ratio(over(color, back), back); })),
+  };
+});
+
+test('field edges and hint text stay readable in both themes, and every screen has a main heading', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async (_state, { a }) => {
+    const readable = async () => {
+      // Field colours fade in, so read them once they have settled.
+      await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+      const seen = await fieldContrast(page);
+      expect(seen.count).toBeGreaterThan(0);
+      expect(seen.edge).toBeGreaterThanOrEqual(3);
+      expect(seen.hint).toBeGreaterThanOrEqual(4.5);
+    };
+    for (const theme of ['standard', 'night']) {
+      if (theme === 'night') await page.getByRole('button', { name: 'Night Ops' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Case queue');
+      await readable();
+      await page.locator('#pilot-create-case-btn').click();
+      await readable();
+      await page.keyboard.press('Escape');
+      await openCase(page, a);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await readable();
+      await page.locator('#pilot-back-queue').click();
+    }
+  });
+});
+
+test('the history shows why a case was reopened', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async (_state, { a }) => {
+    await page.route('**/api/pilot/cases/*/activity*', route => route.fulfill({ json: { nextBefore: null, events: [{
+      seq: 9, at: '2026-12-28T10:40:00.000Z', by: { id: PEOPLE.asha.id, name: PEOPLE.asha.name }, action: 'case.reopened',
+      caseId: CASE_A, revision: 4, submissionId: null, summary: 'Reopened', reason: 'The publisher <b>issued</b> a correction.',
+    }] } }));
+    await openCase(page, a);
+    await page.getByRole('tab', { name: /history/i }).click();
+    await expect(page.getByText('Reason: The publisher <b>issued</b> a correction.')).toBeVisible();
+  });
+});

@@ -61,8 +61,5 @@ These need someone other than the authors to look at them before any agency uses
 6. **Permission checks.** They run in the same database step as each change. Try to get past them, above all with two requests at once.
 7. **Source text.** Reports come from outside. Check the page and the Markdown export for text that could act as code, formatting or a link.
 8. **The computer itself.** Another program running under the same Windows account can read the key and the database.
-
-## Known gaps
-
-- A reopen reason is stored, but `pilot-1` has no field that returns it.
-- `pilot-1` counts someone as having worked on a case if they wrote a revision. Someone who only sent it for review is not counted. If an admin later makes that person a reviewer, they can review it.
+9. **Temporary passwords.** They work until the person chooses their own password, an admin resets it or the account is turned off. They have no time limit.
+10. **Two accounts, one person.** The pilot stops anyone reviewing a case they worked on, but it cannot tell that two accounts belong to the same person.

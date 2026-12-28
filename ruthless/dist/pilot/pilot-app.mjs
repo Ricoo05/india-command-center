@@ -2074,6 +2074,11 @@ function render({ focusId = null } = {}) {
   if (app.screen === 'cases' && app.laterNotices.length) showLaterNotices();
   root.appendChild(renderTopBar());
   const main = h('main', { id: 'pilot-main', className: 'pilot-main', tabIndex: -1 });
+  // An open case shows its own title as the main heading. The other screens get one for screen readers.
+  if (app.screen !== 'case' || !app.openCase) {
+    const heading = { cases: 'Case queue', people: 'Accounts', activity: 'System activity', case: 'Case' }[app.screen];
+    main.appendChild(h('h1', { className: 'pilot-sr-only' }, heading));
+  }
   if (app.notice) main.appendChild(renderNoticeBanner());
   if (app.session?.person?.role === 'admin' && app.screen !== 'case') {
     main.appendChild(renderAdminTabs());
@@ -3334,7 +3339,7 @@ function renderActivityTable(events) {
             h('td', null, h('span', { className: 'pilot-badge' }, actionLabel(ev.action))),
             h('td', null, ev.by?.name || 'System / anonymous'),
             h('td', { className: 'pilot-mono' }, [ev.revision ? `r${ev.revision}` : '', ev.submissionId || ''].filter(Boolean).join(' · ') || '—'),
-            h('td', null, ev.summary || '')
+            h('td', null, ev.summary || '', ev.reason ? h('p', { className: 'pilot-field-help' }, `Reason: ${ev.reason}`) : null)
           )
         )
       )

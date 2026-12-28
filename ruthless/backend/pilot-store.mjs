@@ -77,11 +77,13 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
   const who = id => ({id, name:one('SELECT name FROM people WHERE id=?', id).name});
   const eventView = row => ({seq:row.seq, at:iso(row.at), by:row.person_id && who(row.person_id), action:row.action, caseId:row.case_id, revision:row.revision,
     submissionId:row.submission_id, summary:row.summary});
-  function events(query, where, ...values) {
+  // A reopen reason is case content, so only the case team gets it. Admins see that the case was reopened.
+  const withReason = row => row.action === 'case.reopened' ? {...eventView(row), reason:vault.decrypt(['reason', row.seq], one('SELECT * FROM reasons WHERE seq=?', row.seq))} : eventView(row);
+  function events(query, view, where, ...values) {
     fields(query, [], ['before', 'limit']);
     const limit = whole(query.limit ?? '100', 'limit', 100), before = query.before === undefined ? Number.MAX_SAFE_INTEGER : whole(query.before, 'before');
     const rows = all(`SELECT * FROM activity WHERE seq<? AND ${where} ORDER BY seq DESC LIMIT ?`, before, ...values, limit + 1);
-    return {events:rows.slice(0, limit).map(eventView), nextBefore:rows.length > limit ? rows[limit - 1].seq : null};
+    return {events:rows.slice(0, limit).map(view), nextBefore:rows.length > limit ? rows[limit - 1].seq : null};
   }
   function whole(value, field, max = Number.MAX_SAFE_INTEGER) {
     if (!/^[1-9]\d{0,14}$/.test(String(value)) || Number(value) > max) invalid(field, `${field} must be a whole number${max < 1000 ? ` from 1 to ${max}` : ''}.`);
@@ -150,7 +152,8 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     refused(error, {caseId:id, revision:row.revision});
   }
   const caseAct = (token, roles, id, work, summary) => act(token, roles, me => work(me, openCase(me, id)), summary, id);
-  const worked = (caseId, personId) => !!one('SELECT 1 FROM revisions WHERE case_id=? AND person_id=? LIMIT 1', caseId, personId);
+  // Writing a revision and sending one for review both count, whatever the person's role is now.
+  const worked = (caseId, personId) => !!one('SELECT 1 FROM revisions WHERE case_id=?1 AND person_id=?2 UNION ALL SELECT 1 FROM submissions WHERE case_id=?1 AND person_id=?2 LIMIT 1', caseId, personId);
 
   // ---- Cases
   const version = row => `${row.change}-${meta('epoch')}`;
@@ -527,7 +530,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       const row = /^\d{1,9}$/.test(number) && revisionRow(id, Number(number)) || fail(404, 'revision_not_found', 'This case has no such revision.');
       return {revision:{revision:row.revision, at:iso(row.at), by:who(row.person_id), change:row.change, reviewStatus:reviewStatus(id, row.revision), contentSha256:row.sha256, ...content(row)}};
     }, 'read a revision'),
-    caseActivity:(token, id, query) => caseAct(token, ROLES, id, () => events(query, `case_id=? AND action IN (${CASE_EVENTS.map(name => `'${name}'`).join()})`, id), 'read activity'),
+    caseActivity:(token, id, query) => caseAct(token, ROLES, id, me => events(query, me.role === 'admin' ? eventView : withReason, `case_id=? AND action IN (${CASE_EVENTS.map(name => `'${name}'`).join()})`, id), 'read activity'),
     exportRevision:(token, id, query) => caseAct(token, TEAM, id, (me, row) => {
       fields(query, ['revision', 'format'], ['working']);
       if (!['json', 'markdown'].includes(query.format)) invalid('format', 'The format must be json or markdown.');
@@ -548,7 +551,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     mayReadRay:token => act(token, ['analyst'], () => {}, 'read the Ray feed'),
 
     // ---- People and access
-    allActivity:(token, query) => act(token, ['admin'], () => events(query, '1=1'), 'read all activity'),
+    allActivity:(token, query) => act(token, ['admin'], () => events(query, eventView, '1=1'), 'read all activity'),
     listPeople:token => act(token, ['admin'], () => ({people:all('SELECT * FROM people ORDER BY username').map(personView)}), 'list accounts'),
     async createPerson(token, body) {
       const id = randomId('person-'), check = () => { fields(body, ['username', 'name', 'role']); role(body.role); personName(body.name); };
