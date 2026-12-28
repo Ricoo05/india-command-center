@@ -2207,3 +2207,11 @@ input[type="checkbox"] {
 @media (max-width: 700px) {
   .work-area.hud-body > .tool-browser.is-drawing { top: auto; right: 0; bottom: 0; left: 0; width: auto; height: 44%; }
 }
+
+.traffic-snapshot-note {
+  padding: 8px 10px;
+  border-inline-start: 2px solid var(--hud-amber);
+  background: var(--hud-amber-soft);
+  color: var(--hud-amber);
+  line-height: 1.5;
+}
