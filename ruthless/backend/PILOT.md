@@ -36,7 +36,7 @@ A backup can run while people work. It holds one database and one sealed manifes
 
 A restore goes into a new folder and never touches the running pilot. If any check fails, the command names it, and the pilot refuses to start from that folder. After a restore, only the admin you named can sign in. Check the printed access list before turning anyone else back on, because access removed after the backup is back in it.
 
-There is no backup schedule. The owner decides how often to run it and where copies go.
+Backups do not run by themselves. The owner's [values for the rehearsal](../../docs/agency-deployment.md#approved-for-the-rehearsal) say how often to run one and where copies go.
 
 On a made-up pilot with 150 cases (a 69 MB database), on a busy laptop, a backup took 8 seconds, a restore 6, a key change 12 and the full check 2.
 

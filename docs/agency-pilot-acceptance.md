@@ -111,20 +111,14 @@ These cannot be settled by the people who built it. [The deployment plan](agency
 | **Independent accessibility sign-off.** Analysts, reviewers and admins use the agency's screen reader for evidence comparison, citations, errors, approval, export, expiry and draft recovery | Agency accessibility lead and staff |
 | **Approval to go live** with agency data | Owner |
 
-### Proposal for the owner to decide
+### Values for the rehearsal
 
-Nothing here is switched on or agreed. It is a starting point.
+The owner approved values for the key, backups, closed cases and deletion on 28 December 2026. They are in [the deployment plan](agency-deployment.md#approved-for-the-rehearsal) and apply to the rehearsal only. These two are still proposals:
 
 | Item | Proposal |
 | --- | --- |
-| Backups | Once a day, and before every update |
-| Copies | One on the pilot's computer, one encrypted copy elsewhere, with the key stored apart from both |
-| Most work that could be lost | One day |
 | Time to be running again | One hour, including checking who has access |
-| How long backups are kept | 30 days |
 | Restore practice | Once a month, into an empty folder |
-| Key replacement | Once a year, and whenever a holder leaves |
-| Cases and activity record | Kept until the agency sets its own rule |
 
 ## Going back
 

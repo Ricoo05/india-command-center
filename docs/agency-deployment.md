@@ -24,6 +24,23 @@ This is the plan for running [the pilot](../ruthless/backend/PILOT.md) on an age
 
 Until decision 13, use public material and test accounts only.
 
+### Approved for the rehearsal
+
+The owner approved these values on 28 December 2026, for the rehearsal on one computer. They do not settle decisions 7, 9 and 10 for agency data. The agency and its records officer have to set those, and the law may require records to be kept longer.
+
+| Item | Value |
+| --- | --- |
+| Key holder | The owner. A deputy is still to be named |
+| Replace the key | Every 12 months, and at once if a holder leaves or someone else may have seen it |
+| Back up | Every day the pilot is used, and before every update |
+| Copies | One on the pilot's computer and one on an encrypted external drive. The drive is still to be chosen |
+| `closedCasesDays` | 365 |
+| `backupsDays` | 30 |
+| `newestBackupsKept` | 7 |
+| `holds` | None |
+
+Nothing runs by itself. Someone has to run each backup and each deletion, and a deletion shows its list first.
+
 ## How sign-in works
 
 - The pilot sends people to the agency's sign-in page and never sees their password. It asks for a fresh sign-in each time.
