@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="RUTHLESS × Ray India Command Center — Agency Pilot Console.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'self';">
+  <title>India Command Center · Agency Pilot</title>
+  <link rel="icon" type="image/png" href="assets/pilot-icon.png">
+  <link rel="stylesheet" href="/tactical-hud.css">
+  <link rel="stylesheet" href="pilot.css">
+  <script type="module" src="pilot-app.mjs"></script>
+</head>
+<body class="pilot-body">
+  <a class="pilot-skip-link" href="#pilot-main">Skip to workspace</a>
+  <div id="pilot-root" class="pilot-shell">
+    <div class="pilot-boot" role="status" aria-live="polite">
+      <p class="eyebrow">INDIA DESK · PILOT-1</p>
+      <h1>Checking pilot session…</h1>
+      <p class="muted">Connecting to the local pilot server.</p>
+    </div>
+  </div>
+  <div id="pilot-live" class="pilot-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="pilot-alert" class="pilot-sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+  <div id="pilot-modal-host"></div>
+</body>
+</html>

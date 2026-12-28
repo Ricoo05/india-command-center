@@ -66,7 +66,7 @@ First admin: ${person.username}\nTemporary password, shown once: ${temporaryPass
     const data = join(dirname(dir), 'ray'); mkdirSync(data, {recursive:true});
     const follow = 'data:text/javascript,process.on("disconnect",()=>process.exit())';
     child = spawn(process.execPath, ['--import', follow, '--import', 'tsx', 'server/index.ts'], {cwd:folder, windowsHide:true, stdio:['ignore', 'inherit', 'inherit', 'ipc'],
-      env:{...process.env, PORT:String(ray), RAY_FEED_PORT:String(ray), RUTHLESS_RESEARCH_PORT:String(own), OMNIS_DATABASE_PATH:join(data, 'omnis.sqlite'), OPENAI_API_KEY:''}});
+      env:{...process.env, PORT:String(ray), RAY_FEED_PORT:String(ray), RUTHLESS_PILOT_PORT:String(own), OMNIS_DATABASE_PATH:join(data, 'omnis.sqlite'), OPENAI_API_KEY:''}});
     child.on('exit', () => { if (!stopping) console.log('Ray stopped. The pilot still works, and reports can be added from a file.'); });
   },
   async backup(options) {

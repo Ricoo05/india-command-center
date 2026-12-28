@@ -192,6 +192,31 @@ test('nobody can approve a case they worked on, whatever their role is now', asy
   }
 });
 
+test('someone who only sent a case for review cannot approve it later, even after others change it', async t => {
+  const pilot = await startPilot(t), person = await pilot.add('sender', 'Sender', 'analyst'), start = await caseAt(pilot, 'in_review');
+  good(await pilot.meera.send('PUT', `${start.path}/members/${person.id}`));
+  const back = good(await pilot.asha.send('POST', start.path + '/withdraw', {version:good(await pilot.asha.send('GET', start.path)).version}));
+  const mine = good(await person.send('POST', start.path + '/submit', {version:back.version}));
+  const again = good(await pilot.asha.send('POST', start.path + '/withdraw', {version:mine.version}));
+  const edited = good(await pilot.asha.send('PUT', start.path + '/brief', {version:again.version, body:{...again.brief, uncertainty:'Edited by someone else.'}}));
+  const sent = good(await pilot.asha.send('POST', start.path + '/submit', {version:edited.version}));
+  good(await pilot.meera.send('PATCH', `/people/${person.id}`, {body:{role:'reviewer'}}));
+  await person.signIn('sender');
+  const seen = good(await person.send('GET', start.path));
+  assert.equal(seen.reviewBlocked, 'own_work'); assert.deepEqual(seen.allowedActions, ['export']);
+  refused(await person.send('POST', start.path + '/reviews', {version:sent.version, body:approve(sent)}), 403, 'own_work');
+  good(await pilot.ravi.send('POST', start.path + '/reviews', {version:sent.version, body:approve(sent)}));
+});
+
+test('the case team can read why a case was reopened, and an admin cannot', async t => {
+  const pilot = await startPilot(t), item = await caseAt(pilot, 'approved'), reason = 'The publisher issued a correction.';
+  good(await pilot.ravi.send('POST', item.path + '/reopen', {version:good(await pilot.ravi.send('GET', item.path)).version, body:{reason}}));
+  const newest = async (person, path) => good(await person.send('GET', path)).events.find(event => event.action === 'case.reopened');
+  for (const person of [pilot.asha, pilot.ravi]) assert.equal((await newest(person, item.path + '/activity')).reason, reason);
+  for (const path of [item.path + '/activity', '/activity']) assert.ok(!('reason' in await newest(pilot.meera, path)), path);
+  assert.ok(!readFileSync(pilot.file).toString('latin1').includes(reason), 'not readable in the file');
+});
+
 test('approval stays with its exact revision after the case moves on', async t => {
   const pilot = await startPilot(t), item = await caseAt(pilot, 'approved'), url = `${item.path}/export?revision=${item.revision}&format=json`;
   refused(await pilot.asha.send('PUT', item.path + '/brief', {version:item.version, body:brief}), 409, 'state_conflict');

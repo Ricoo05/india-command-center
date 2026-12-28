@@ -65,7 +65,7 @@ Each account has one role. The server checks the role, the account and case acce
 
 "Own cases" are cases the person has access to. An analyst gets access to a case they create. An admin gives access to everyone else, and only analysts and reviewers can have it.
 
-**Nobody approves their own work.** A person who created the case, added or corrected evidence, or saved any revision of it can never review it. This follows the person, so changing their role does not get around it. Two accounts could still belong to one human, and only the organisation can prevent that.
+**Nobody approves their own work.** A person who created the case, added or corrected evidence, saved any revision of it, or sent it for review can never review it. This follows the person, so changing their role does not get around it. Two accounts could still belong to one human, and only the organisation can prevent that.
 
 **Removing access takes effect on the next request.** Role, account and case access are checked in the same database step as the change itself, so nothing can slip in between.
 
@@ -434,7 +434,7 @@ Every error has the same shape, and `message` can be shown as it is:
 
 ## Activity record
 
-Each event has a number, time, person, action, case, revision, submission and a short summary. Events cannot be edited or removed through the pilot, and each one is sealed to the one before it. It never contains passwords, session details, feedback or brief text.
+Each event has a number, time, person, action, case, revision, submission and a short summary. Events cannot be edited or removed through the pilot, and each one is sealed to the one before it. It never contains passwords, session details, feedback or brief text. In a case's own activity, `case.reopened` also has the `reason` that was given. Only analysts and reviewers get it, because it is case content.
 
 - **Case:** `case.created`, `evidence.added`, `evidence.corrected`, `brief.saved`, `case.submitted`, `case.withdrawn`, `review.approved`, `review.changes_requested`, `case.reopened`, `case.exported`, `member.added`, `member.removed`
 - **Admin only:** `session.started`, `session.ended`, `session.failed`, `access.denied`, `person.created`, `person.changed`, `password.changed`, `password.reset`, `backup.created`, `backup.restored`

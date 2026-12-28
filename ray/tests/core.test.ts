@@ -90,3 +90,14 @@ test('errors read as sentences, without internal names',()=>{
   assert.match(errorText(new SyntaxError('Unexpected token')),/could not be read/);
   assert.match(errorText(new DOMException('signal timed out','TimeoutError')),/too long/);
 });
+
+test('the Open RUTHLESS link follows the pilot when the pilot started Ray, and the desktop app otherwise',async()=>{
+ const names=['RUTHLESS_PILOT_PORT','RUTHLESS_RESEARCH_PORT'] as const,before=names.map(name=>process.env[name]);
+ const {app,db}=createApp(':memory:',async()=>{throw Error('No external access in test');});const server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.on('listening',resolve));const address=server.address();assert.ok(address&&typeof address!=='string');
+ const link=async(pilot?:string,desktop?:string)=>{for(const [name,value] of [[names[0],pilot],[names[1],desktop]] as const){if(value===undefined)delete process.env[name];else process.env[name]=value;}return (await (await fetch(`http://127.0.0.1:${address.port}/api/command-center`)).json() as {ruthless:string|null}).ruthless;};
+ try{
+  assert.equal(await link('4291'),'http://pilot.localhost:4291/pilot/');assert.equal(await link('4291','4181'),'http://pilot.localhost:4291/pilot/');
+  assert.equal(await link(undefined,'4181'),'http://127.0.0.1:4181/#ray');assert.equal(await link(),null);
+  for(const bad of ['80','99999','4291/evil','x'])assert.equal(await link(bad),null);
+ }finally{names.forEach((name,index)=>{const value=before[index];if(value===undefined)delete process.env[name];else process.env[name]=value;});server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));db.close();}
+});
