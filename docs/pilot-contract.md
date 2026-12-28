@@ -72,6 +72,7 @@ Each account has one role. The server checks the role, the account and case acce
 - Disabling an account, changing its role or resetting its password ends all its sessions. A request already on its way gets 401 `session_ended`.
 - Removing case access leaves the person signed in, but every request for that case gets 403 `access_removed`.
 - Turning an account back on gives it a new temporary password. It keeps its case access, so remove that first if it should not return.
+- In People & access, use **Show temporary password** to reveal a newly issued password. Hiding the tab conceals it. Dismissing it or leaving that section clears it from the page. If it was lost before handoff, issue a new one with **Reset password**.
 - Making someone an admin removes their case access.
 - Decisions a person made while they had access stay valid and on record.
 

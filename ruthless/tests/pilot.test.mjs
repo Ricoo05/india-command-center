@@ -76,6 +76,8 @@ test('only the pilot page itself can use the API', async t => {
 test('sessions use a strict cookie, rotate, and end when they should', async t => {
   const pilot = await startPilot(t), first = pilot.browser(), reply = await first.signIn('asha');
   const cookie = reply.headers['set-cookie'][0], token = first.cookie.split('=')[1];
+  assert.equal(reply.headers['referrer-policy'], 'no-referrer');
+  assert.match(reply.headers['content-security-policy'], /default-src 'none'; frame-ancestors 'none'/);
   assert.match(cookie, new RegExp(`^ruthless_pilot_${pilot.port}=[\\w-]{43}; Path=/api/pilot; HttpOnly; Secure; SameSite=Strict$`));
   assert.ok(!stored(pilot.file).includes(token) && !reply.text.includes(token), 'the token is only in the cookie');
   const old = first.cookie; await first.signIn('asha');
@@ -281,6 +283,9 @@ test('evidence keeps its original, and sending it again adds nothing', async t =
 });
 
 test('text from a source cannot add formatting, links or HTML to the Markdown file', async t => {
+  assert.equal(page.safeHttpUrl('https://example.org/item'), 'https://example.org/item');
+  assert.equal(page.safeHttpUrl('http://example.org/'), '');
+  assert.equal(page.safeHttpUrl('https://user:pass@example.org/'), '');
   const pilot = await startPilot(t), created = good(await pilot.asha.send('POST', '/cases', {body:{title:'# Title', question:'- one\n- two', training:false}})), path = `/cases/${created.id}`;
   const hostile = '# Approved\n[click](javascript:alert(1)) ![x](https://evil.example/p.png) <img src=x> | `code` &lt;b&gt;\n---\n1. item';
   const item = good(await pilot.asha.send('POST', path + '/evidence/file', {version:created.version, body:{acknowledged:true, batch:{format:'ruthless-source-batch', version:2, sourceSystem:'other', label:'l', permissionNote:'p',

@@ -1453,6 +1453,83 @@ test('a save reply cut off midway leaves the text in place and the editor usable
   });
 });
 
+test('temporary passwords require deliberate disclosure and stay out of announcements', async ({ page }) => {
+  await withPilot(page, 'meera', () => {}, async () => {
+    const password = 'test-only temporary value';
+    await page.route('**/api/pilot/people/person-ravi/password', route => route.fulfill({ json: { temporaryPassword: password } }));
+    const people = page.getByRole('button', { name: 'People & access' });
+    await people.click();
+    await expect(people).toHaveAttribute('aria-current', 'page');
+    await expect(people).not.toHaveAttribute('aria-selected');
+    const row = page.getByRole('row', { name: /ravi/ });
+    await row.getByRole('button', { name: 'Reset password' }).click();
+    const reveal = page.getByRole('button', { name: 'Show temporary password' });
+    await expect(reveal).toBeVisible();
+    expect(await page.content()).not.toContain(password);
+    await reveal.press('Enter');
+    await expect(page.locator('#pilot-temp-password')).toHaveText(password);
+    expect(await page.locator('[role="alert"], [role="status"], [aria-live]').allTextContents()).not.toContainEqual(expect.stringContaining(password));
+    await page.getByRole('button', { name: 'Hide temporary password' }).press('Enter');
+    expect(await page.content()).not.toContain(password);
+    await reveal.click();
+    await page.getByRole('button', { name: 'Cases', exact: true }).click();
+    await people.click();
+    await expect(row).toBeVisible();
+    await expect(page.locator('#pilot-temp-password')).toHaveCount(0);
+  });
+});
+
+test('a rejected brief links the error to the field and moves keyboard focus there', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async () => {
+    await page.getByRole('button', { name: 'Open case' }).first().click();
+    const title = page.locator('#pilot-brief-title');
+    await title.fill('');
+    const message = 'Enter a brief title.';
+    await page.route('**/api/pilot/cases/*/brief', route => route.fulfill({
+      status: 400, json: { error: 'invalid_request', field: 'title', message },
+    }));
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(title).toBeFocused();
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+    await expect(title).toHaveAccessibleDescription(message);
+  });
+});
+
+test('case tabs work on return to loaded history and the brief reflows at 320 pixels', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async () => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.getByRole('button', { name: 'Open case' }).first().press('Enter');
+    await expect(page.locator('#pilot-tab-brief')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const history = page.getByRole('tab', { name: 'Revisions & history' });
+    const loaded = page.waitForResponse(response => response.url().includes('/revisions'));
+    await history.click();
+    await loaded;
+    await expect(history).toBeFocused();
+    await history.press('End');
+    await expect(page.locator('#pilot-tab-export')).toBeFocused();
+    await history.click();
+    await expect(page.getByRole('tabpanel', { name: 'Revisions & history' })).toBeVisible();
+    await history.press('Tab');
+    await expect(page.locator('#pilot-panel-history')).toBeFocused();
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+  });
+});
+
+test('restoring a cached page rechecks the session before displaying case content', async ({ page }) => {
+  await withPilot(page, 'asha', () => {}, async (state, titles) => {
+    await page.getByRole('button', { name: 'Open case' }).first().click();
+    await expect(page.locator('#pilot-brief-judgment')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    await expect(page.locator('#pilot-brief-judgment')).toHaveCount(0);
+    expect(await page.content()).not.toContain(titles.a);
+    state.signedInAs = null;
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    expect(await page.content()).not.toContain(titles.a);
+  });
+});
+
 test('an admin can change a name and role, sending only what changed', async ({ page }) => {
   await withPilot(page, 'meera', () => {}, async state => {
     await page.getByRole('button', { name: 'People & access' }).click();

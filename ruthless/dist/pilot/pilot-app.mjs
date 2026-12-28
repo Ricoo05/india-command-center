@@ -287,6 +287,7 @@ function clearCaseMemory({ bumpView = true } = {}) {
 }
 
 function clearAllSessionData() {
+  app.notice = null;
   app.cases = [];
   app.casesLoading = false;
   app.casesError = null;
@@ -479,10 +480,25 @@ function idleExpiryText() {
 /** Browsers pause timers in hidden tabs and while the computer sleeps, so ask again on return. */
 function onReturn() {
   if (document.visibilityState === 'visible') void checkSession();
+  else hideTemporaryPassword();
 }
 document.addEventListener('visibilitychange', onReturn);
 window.addEventListener('focus', onReturn);
-window.addEventListener('pageshow', onReturn);
+// A tab restored from the back/forward cache must reauthenticate before showing case content.
+window.addEventListener('pagehide', event => {
+  if (!event.persisted || !app.session) return;
+  stashUnsavedText();
+  advanceSession();
+  closeActiveDialogs();
+  app.session = null;
+  clearAllSessionData();
+  app.mode = 'boot';
+  render();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && app.mode === 'boot') void bootstrap();
+  else onReturn();
+});
 
 /**
  * Central handler for session/permission failures returned by any endpoint.
@@ -876,7 +892,7 @@ async function openCaseById(caseId, { preserveConflict = false, keepTab = false 
     await Promise.all([loadRevisions(nextCase.id), loadCaseActivity(nextCase.id)]);
   }
   if (!isSameCase(ctx)) return;
-  render();
+  render({ focusId: !keepTab && document.activeElement === document.body ? 'pilot-main' : null });
 }
 
 function restoreOrFlagSavedDrafts(caseObj) {
@@ -1208,7 +1224,7 @@ async function saveBrief() {
     } else {
       app.actionError = { target: 'brief', message: res.error?.message || 'Could not save brief.' };
     }
-    render();
+    renderBriefErrors();
     return;
   }
   // Typing can continue while a save is running. Keep that newer text and mark it unsaved.
@@ -1271,7 +1287,7 @@ async function submitCase() {
     } else {
       app.actionError = { target: 'submit', message: res.error?.message || 'Could not send for review.' };
     }
-    render();
+    renderBriefErrors();
     return;
   }
   updateOpenCaseFromReply(res.data.case);
@@ -2157,14 +2173,9 @@ function openCreatePersonDialog(opener) {
           }
           return;
         }
-        app.tempPasswordOnce = {
-          name: res.data.person.name,
-          username: res.data.person.username,
-          password: res.data.temporaryPassword,
-        };
+        receiveTemporaryPassword(ctx, res.data.person, res.data.temporaryPassword);
         dlg.close();
         await loadPeople();
-        announce(`Created account ${res.data.person.username}. Temporary password displayed once.`);
       },
     },
       h('div', { className: 'pilot-field' }, h('label', { for: 'pilot-p-user' }, 'Username'), uInput),
@@ -2275,6 +2286,11 @@ function render({ focusId = null } = {}) {
   restoreFocus(activeId, caret);
 }
 
+function renderBriefErrors() {
+  render();
+  document.querySelector('#pilot-panel-brief [aria-invalid="true"]')?.focus();
+}
+
 function restoreFocus(id, caret = null) {
   if (!id) return;
   const el = document.getElementById(id);
@@ -2321,7 +2337,7 @@ function renderSignIn() {
   const btn = h('button', { type: 'submit', className: 'primary' }, 'Sign in');
 
   return h('div', { className: 'pilot-auth-wrap' },
-    h('main', { id: 'pilot-main', className: 'pilot-auth-card' },
+    h('main', { id: 'pilot-main', className: 'pilot-auth-card', tabIndex: -1 },
       h('div', { className: 'pilot-auth-brand' },
         h('img', { src: '/assets/ruthless-divine-sovereign-v3.png', alt: 'RUTHLESS emblem' }),
         h('div', null,
@@ -2369,7 +2385,7 @@ function renderForcedPasswordChange() {
   const btn = h('button', { type: 'submit', className: 'primary' }, 'Set new password');
 
   return h('div', { className: 'pilot-auth-wrap' },
-    h('main', { id: 'pilot-main', className: 'pilot-auth-card' },
+    h('main', { id: 'pilot-main', className: 'pilot-auth-card', tabIndex: -1 },
       h('div', { className: 'pilot-auth-brand' },
         h('img', { src: '/assets/ruthless-divine-sovereign-v3.png', alt: 'RUTHLESS emblem' }),
         h('div', null,
@@ -2451,8 +2467,10 @@ function renderAdminTabs() {
     tabs.map(t => h('button', {
       type: 'button',
       'aria-current': app.screen === t.id ? 'page' : null,
-      'aria-selected': String(app.screen === t.id),
+      id: `pilot-admin-${t.id}`,
       onClick: async () => {
+        if (app.screen === t.id) return;
+        app.tempPasswordOnce = null;
         app.viewEpoch += 1;
         app.screen = t.id;
         if (t.id === 'people' && app.people.length === 0) await loadPeople();
@@ -2722,17 +2740,7 @@ function renderCaseScreen() {
         'aria-selected': String(app.caseTab === t.id),
         'aria-controls': `pilot-panel-${t.id}`,
         tabIndex: app.caseTab === t.id ? 0 : -1,
-        onClick: async () => {
-          app.caseTab = t.id;
-          if (t.id === 'history') {
-            await Promise.all([
-              app.revisionsLoadedFor !== c.id ? loadRevisions(c.id) : Promise.resolve(),
-              app.caseActivityLoadedFor !== c.id ? loadCaseActivity(c.id) : Promise.resolve(),
-            ]);
-          } else {
-            render();
-          }
-        },
+        onClick: () => selectTab(t.id),
         onKeydown: e => {
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
             e.preventDefault();
@@ -2741,22 +2749,24 @@ function renderCaseScreen() {
             if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
             if (e.key === 'Home') nextIdx = 0;
             if (e.key === 'End') nextIdx = tabs.length - 1;
-            const nextId = tabs[nextIdx].id;
-            app.caseTab = nextId;
-            render({ focusId: `pilot-tab-${nextId}` });
-            if (nextId === 'history') {
-              void loadRevisions(c.id);
-              void loadCaseActivity(c.id);
-            }
+            selectTab(tabs[nextIdx].id);
           }
         },
       }, t.label)
     );
   });
+  function selectTab(id) {
+    app.caseTab = id;
+    render({ focusId: `pilot-tab-${id}` });
+    if (id !== 'history') return;
+    if (app.revisionsLoadedFor !== c.id) void loadRevisions(c.id);
+    if (app.caseActivityLoadedFor !== c.id) void loadCaseActivity(c.id);
+  }
   container.appendChild(tablist);
 
   const panel = h('div', {
     role: 'tabpanel',
+    tabIndex: 0,
     id: `pilot-panel-${app.caseTab}`,
     'aria-labelledby': `pilot-tab-${app.caseTab}`,
   });
@@ -2766,6 +2776,12 @@ function renderCaseScreen() {
   else if (app.caseTab === 'export') panel.appendChild(renderExportTab(c));
 
   container.appendChild(panel);
+  // Preserve tab-to-panel relationships without duplicating inactive case content.
+  for (const tab of tabs) {
+    if (tab.id !== app.caseTab) container.appendChild(h('div', {
+      role: 'tabpanel', id: `pilot-panel-${tab.id}`, 'aria-labelledby': `pilot-tab-${tab.id}`, hidden: true,
+    }));
+  }
   return container;
 }
 
@@ -3046,6 +3062,13 @@ function renderBriefAndReviewTab(c) {
       )
     );
 
+    for (const group of leftBody.querySelectorAll('.pilot-field.has-error')) {
+      const control = group.querySelector('input, textarea');
+      const error = group.querySelector('.pilot-field-error');
+      error.id = `${control.id}-error`;
+      control.setAttribute('aria-invalid', 'true');
+      control.setAttribute('aria-describedby', error.id);
+    }
     if (app.actionError && (app.actionError.target === 'brief' || app.actionError.target === 'submit')) {
       leftBody.appendChild(h('p', { className: 'pilot-field-error', role: 'alert' }, app.actionError.message));
     }
@@ -3738,13 +3761,33 @@ function renderAdminCaseAccess(c) {
   );
 }
 
+function receiveTemporaryPassword(ctx, person, password) {
+  if (app.screen !== 'people' || app.viewEpoch !== ctx.viewEpoch) {
+    setNotice('warn', 'Account updated', 'You left People & access. Reset the temporary password there to issue a new one.');
+    refreshNotice();
+    return;
+  }
+  app.tempPasswordOnce = { name: person.name, username: person.username, password };
+  announce(`Temporary password ready for ${person.username}. Use Show temporary password in People & access.`);
+}
+
+function hideTemporaryPassword() {
+  const field = document.getElementById('pilot-temp-password');
+  if (!field) return;
+  field.textContent = '';
+  field.hidden = true;
+  const button = document.getElementById('pilot-reveal-password');
+  button.setAttribute('aria-expanded', 'false');
+  button.textContent = 'Show temporary password';
+}
+
 function renderPeopleScreen() {
   const wrap = h('section', { className: 'pilot-pane' },
     h('div', { className: 'pilot-pane-head' },
       h('h2', null, `Accounts (${app.people.length})`),
       h('div', { className: 'pilot-row' },
         h('button', { type: 'button', onClick: () => void loadPeople() }, 'Refresh'),
-        h('button', { type: 'button', className: 'primary', onClick: e => openCreatePersonDialog(e.currentTarget) }, 'Create account')
+        h('button', { type: 'button', id: 'pilot-create-person', className: 'primary', onClick: e => openCreatePersonDialog(e.currentTarget) }, 'Create account')
       )
     )
   );
@@ -3752,14 +3795,25 @@ function renderPeopleScreen() {
 
   if (app.tempPasswordOnce) {
     const t = app.tempPasswordOnce;
+    const field = h('div', { id: 'pilot-temp-password', className: 'pilot-temp-pw', hidden: true });
     body.appendChild(
-      h('div', { className: 'pilot-banner is-warn', role: 'alert' },
+      h('div', { className: 'pilot-banner is-warn' },
         h('div', { className: 'pilot-banner-body' },
-          h('strong', null, `Temporary password for ${t.name} (${t.username}) — shown once`),
-          h('p', null, 'Copy and share securely out of band. It is not stored anywhere in this interface.'),
-          h('div', { className: 'pilot-temp-pw' }, t.password)
+          h('strong', null, `Temporary password for ${t.name} (${t.username})`),
+          h('p', null, 'Share securely before leaving People & access. Leaving clears the password from this page.'),
+          h('button', {
+            id: 'pilot-reveal-password', type: 'button', 'aria-expanded': 'false', 'aria-controls': field.id,
+            onClick: event => {
+              if (!field.hidden) return hideTemporaryPassword();
+              field.textContent = t.password;
+              field.hidden = false;
+              event.currentTarget.setAttribute('aria-expanded', 'true');
+              event.currentTarget.textContent = 'Hide temporary password';
+            },
+          }, 'Show temporary password'),
+          field
         ),
-        h('button', { type: 'button', onClick: () => { app.tempPasswordOnce = null; render(); } }, 'Dismiss & clear')
+        h('button', { type: 'button', onClick: () => { app.tempPasswordOnce = null; render({ focusId: 'pilot-create-person' }); } }, 'Dismiss & clear')
       )
     );
   }
@@ -3814,7 +3868,7 @@ function renderPeopleScreen() {
                           return;
                         }
                         if (res.data.temporaryPassword) {
-                          app.tempPasswordOnce = { name: p.name, username: p.username, password: res.data.temporaryPassword };
+                          receiveTemporaryPassword(ctx, p, res.data.temporaryPassword);
                         }
                         await loadPeople();
                       },
@@ -3832,7 +3886,7 @@ function renderPeopleScreen() {
                           if (app.screen === 'people') render();
                           return;
                         }
-                        app.tempPasswordOnce = { name: p.name, username: p.username, password: res.data.temporaryPassword };
+                        receiveTemporaryPassword(ctx, p, res.data.temporaryPassword);
                         await loadPeople();
                       },
                     }, 'Reset password')

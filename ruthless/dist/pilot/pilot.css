@@ -197,6 +197,11 @@ body.pilot-body {
 }
 
 /* ---------- Top Status Ribbon ---------- */
+/* Leave the sticky header clear of skip links and focused controls. */
+@media (min-width: 821px) and (min-height: 541px) {
+  html { scroll-padding-top: 56px; }
+}
+
 .pilot-topbar {
   position: sticky;
   top: 0;
@@ -354,7 +359,8 @@ body.pilot-body {
   background: var(--hud-strip);
   color: var(--hud-ink);
 }
-.pilot-nav-tabs button[aria-selected="true"] {
+.pilot-nav-tabs button[aria-selected="true"],
+.pilot-nav-tabs button[aria-current="page"] {
   background: var(--hud-strip);
   color: var(--hud-ink);
   box-shadow: inset 0 2px 0 var(--hud-accent);
@@ -420,6 +426,7 @@ body.pilot-body {
 
 .pilot-badge {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
@@ -428,7 +435,8 @@ body.pilot-body {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border: 1px solid var(--hud-hair-bright);
   background: var(--hud-inset);
   color: var(--hud-ink-2);
@@ -1002,6 +1010,7 @@ button.pilot-btn-warn:hover:not(:disabled) {
 
 @media (max-width: 820px) {
   .pilot-topbar {
+    position: static;
     flex-wrap: wrap;
     height: auto;
   }
