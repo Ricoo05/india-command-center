@@ -6,7 +6,8 @@
  * - Zero innerHTML / inline styles / inline scripts / external requests.
  * - Zero localStorage / sessionStorage writes (unsaved drafts live in memory only).
  * - Server responses determine every permission and workflow state.
- * - Official vs. newsroom badge always reads original.originBasis, never corrected origin.
+ * - Official vs. newsroom badge always reads original.originBasis, never corrected origin,
+ *   and a file's own claim to be official counts only after live Ray confirmed the record.
  */
 
 export const CONTRACT_VERSION = 'pilot-1';
@@ -30,6 +31,7 @@ export const ACTION_LABELS = {
   'case.created': 'Case created',
   'evidence.added': 'Evidence added',
   'evidence.corrected': 'Origin corrected',
+  'evidence.checked': 'File compared with Ray',
   'brief.saved': 'Brief saved',
   'case.submitted': 'Submitted for review',
   'case.withdrawn': 'Submission withdrawn',
@@ -78,7 +80,35 @@ export const BRIEF_FIELD_LABELS = {
 
 export const MAX_FINDINGS = 20;
 export const MAX_EVIDENCE_BATCH = 50;
-export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+/**
+ * The one size limit for an evidence file: 2 MB, meaning 2,000,000 bytes of UTF-8.
+ * The page and the server both import it. The server also allows room for the JSON
+ * around the file's batch, so that wrapper never pushes an accepted file over the limit.
+ */
+export const MAX_FILE_BYTES = 2_000_000;
+export const UPLOAD_WRAPPER_BYTES = 1024;
+export const FILE_LIMIT_TEXT = '2 MB (2,000,000 bytes)';
+
+/** The exact request body for a file. */
+export function evidenceUpload(batch) {
+  return { batch, acknowledged: true };
+}
+
+/**
+ * Read an evidence file. Both the file and the batch as it will be sent must fit the limit:
+ * writing the batch out again can make it longer than the file was.
+ */
+export async function readEvidenceFile(file) {
+  const tooLarge = { error: `This file is larger than ${FILE_LIMIT_TEXT}.` };
+  if (file.size > MAX_FILE_BYTES) return tooLarge;
+  try {
+    const batch = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+    if (new TextEncoder().encode(JSON.stringify(batch)).length > MAX_FILE_BYTES) return tooLarge;
+    return { batch };
+  } catch {
+    return { error: 'Could not read this file as JSON.' };
+  }
+}
 export const MIN_PASSWORD_LEN = 15;
 export const MAX_PASSWORD_LEN = 128;
 
@@ -133,13 +163,42 @@ export function roleLabel(role) {
  * Contract pilot-1 rule: official vs. newsroom badge always reads
  * `original.originBasis`, never the analyst-corrected `origin`.
  */
-export function isOfficialEvidence(record) {
+function statesOfficial(record) {
   return record?.original?.originBasis === 'Issuing authority';
 }
 
-export function evidenceRoleLabel(record) {
-  return isOfficialEvidence(record) ? 'Official release' : 'Newsroom / secondary';
+/** The newest comparison of a file's record with live Ray, or null. */
+export function latestLiveCheck(caseObj, evidenceId) {
+  const checks = Array.isArray(caseObj?.liveChecks) ? caseObj.liveChecks : [];
+  return checks.filter(check => check?.evidenceId === evidenceId).at(-1) || null;
 }
+
+/** A file can state any origin, so only Ray itself makes a record official. */
+export function isOfficialEvidence(record, check = null) {
+  return statesOfficial(record) && (record?.intake?.method === 'ray_feed' || check?.result === 'confirmed');
+}
+
+export function evidenceRoleLabel(record, check = null) {
+  if (isOfficialEvidence(record, check)) return 'Official release';
+  return statesOfficial(record) ? 'Official status not confirmed' : 'Newsroom / secondary';
+}
+
+export const SOURCE_FIELD_LABELS = {
+  title: 'Title',
+  publisher: 'Publisher',
+  url: 'Source link',
+  reportedAt: 'Reported date',
+  language: 'Language',
+  locator: 'Locator',
+  accessNote: 'Access & timestamp note',
+  excerpt: 'Excerpt',
+  synthetic: 'Made-up label',
+  originGroup: 'Source group',
+  originBasis: 'Origin basis',
+  originNote: 'Origin note',
+  supersedesExternalRecordId: 'Earlier record',
+  revisionNote: 'Revision note',
+};
 
 export function safeHttpUrl(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return '';
@@ -313,21 +372,33 @@ export function createDraftStore() {
 }
 
 /**
+ * The source groups a record may belong to. When live Ray names a different group from the file,
+ * both count until an analyst corrects the origin, so a file cannot make a report look independent.
+ */
+function originGroupsOf(ev, check) {
+  const names = [ev?.origin?.group || ev?.original?.originGroup];
+  const reviewed = check && (ev?.corrections || []).some(fix => fix.at >= check.at);
+  if (check?.result === 'different' && !reviewed) names.push(check.record?.originGroup);
+  return new Set(names.map(name => String(name || '').trim().toLowerCase()).filter(Boolean));
+}
+
+/**
  * Count distinct `origin.group` groups so repeated/shared origins are clearly flagged.
  */
-export function computeOriginGroups(evidence) {
+export function computeOriginGroups(evidence, caseObj = null) {
   const counts = new Map();
   for (const ev of Array.isArray(evidence) ? evidence : []) {
-    const g = String(ev?.origin?.group || ev?.original?.originGroup || '').trim().toLowerCase();
-    if (!g) continue;
-    counts.set(g, (counts.get(g) || 0) + 1);
+    for (const g of originGroupsOf(ev, latestLiveCheck(caseObj, ev?.id))) counts.set(g, (counts.get(g) || 0) + 1);
   }
   return counts;
 }
 
-export function isSharedOrigin(ev, groupCounts) {
-  const g = String(ev?.origin?.group || ev?.original?.originGroup || '').trim().toLowerCase();
-  return Boolean(g && (groupCounts.get(g) || 0) > 1);
+export function sharedOriginCount(ev, groupCounts, check = null) {
+  return Math.max(0, ...[...originGroupsOf(ev, check)].map(g => groupCounts.get(g) || 0));
+}
+
+export function isSharedOrigin(ev, groupCounts, check = null) {
+  return sharedOriginCount(ev, groupCounts, check) > 1;
 }
 
 /**
@@ -352,7 +423,8 @@ export async function pilotRequest(path, options = {}) {
     credentials: 'same-origin',
     cache: 'no-store',
   };
-  if (options.timeoutMs) init.signal = AbortSignal.timeout(options.timeoutMs);
+  const signals = [options.signal, options.timeoutMs && AbortSignal.timeout(options.timeoutMs)].filter(Boolean);
+  if (signals.length) init.signal = AbortSignal.any(signals);
   if (isMutation) {
     init.body = JSON.stringify(options.body !== undefined ? options.body : {});
   }

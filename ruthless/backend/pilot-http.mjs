@@ -1,8 +1,9 @@
 import http from 'node:http';
 import {PilotError, fail, invalid} from './pilot-rules.mjs';
 import {exportMarkdown, exportName} from './pilot-export.mjs';
+import {MAX_FILE_BYTES, UPLOAD_WRAPPER_BYTES} from '../dist/pilot/pilot-core.mjs';
 
-const LIMIT = 16 * 1024, BRIEF = 256 * 1024, FILE = 2_000_000 + 1024;
+const LIMIT = 16 * 1024, BRIEF = 256 * 1024, FILE = MAX_FILE_BYTES + UPLOAD_WRAPPER_BYTES;
 const base = {'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', 'Cross-Origin-Resource-Policy':'same-origin'};
 const once = (req, name) => (req.headersDistinct[name]?.length ?? 0) <= 1;
 

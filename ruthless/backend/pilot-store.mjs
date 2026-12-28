@@ -3,13 +3,15 @@ import {randomBytes} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {checkPassword, contentSha256, createVault, hashPassword, newToken, randomId, sameText, temporaryPassword} from './pilot-crypto.mjs';
 import {MAX_CONTENT, MAX_REVISIONS, PilotError, addRecords, blankBrief, caseQuestion, caseTitle, checkBatch, checkBrief, checkCorrection,
-  checkRecordIds, fail, fields, invalid, missingFromBrief, text} from './pilot-rules.mjs';
+  checkRecordIds, fail, fields, invalid, missingFromBrief, sourceDifferences, text} from './pilot-rules.mjs';
 
 export const CONTRACT = 'pilot-1', SCHEMA = 1;
 const MINUTE = 60_000, IDLE = 30 * MINUTE, ABSOLUTE = 480 * MINUTE, LOCK = 15 * MINUTE, TRIES = 5;
 const ROLES = ['analyst', 'reviewer', 'admin'], TEAM = ['analyst', 'reviewer'];
 const CASE_EVENTS = ['case.created', 'evidence.added', 'evidence.corrected', 'brief.saved', 'case.submitted', 'case.withdrawn', 'review.approved',
   'review.changes_requested', 'case.reopened', 'case.exported', 'member.added', 'member.removed'];
+// Kept beside a case. These change neither its content nor its version.
+const SIDE_EVENTS = ['evidence.checked'];
 const CONTENT_EVENTS = ['case.created', 'evidence.added', 'evidence.corrected', 'brief.saved'];
 const SCHEMA_SQL = `
   CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -168,6 +170,13 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
   }
   const reviews = caseId => all('SELECT * FROM reviews WHERE case_id=? ORDER BY number', caseId).map(row => ({id:`review-${row.number}`, submissionId:row.submission_id,
     revision:row.revision, decision:row.decision, feedback:vault.decrypt(reviewLabel(row), row), by:who(row.person_id), at:iso(row.at)}));
+  // What Ray itself said about records that came from a file, oldest first. The evidence is never edited.
+  const liveChecks = caseId => all("SELECT * FROM activity WHERE case_id=? AND action='evidence.checked' ORDER BY seq", caseId).flatMap(row =>
+    vault.decrypt(['checks', row.seq], one('SELECT * FROM reasons WHERE seq=?', row.seq)).map(check => ({...check, by:who(row.person_id), at:iso(row.at), revision:row.revision})));
+  const withChecks = (caseId, evidence) => {
+    const held = new Set(evidence.map(item => item.id)), checks = liveChecks(caseId).filter(check => held.has(check.evidenceId));
+    return checks.length ? {liveChecks:checks} : {};
+  };
   const reviewStatus = (caseId, number) => one('SELECT status FROM submissions WHERE case_id=? AND revision=? ORDER BY rowid DESC LIMIT 1', caseId, number)?.status ?? 'not_submitted';
   function allowedActions(me, row, own) {
     if (me.role === 'admin') return ['manage_members'];
@@ -184,7 +193,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
     const row = one('SELECT * FROM cases WHERE id=?', id);
     if (me.role === 'admin') return {...summaryView(me, row), allowedActions:allowedActions(me, row)};
     const saved = revisionRow(id, row.revision), {brief, evidence} = content(saved), summary = summaryView(me, row, brief.title);
-    return {...summary, contentSha256:saved.sha256, createdAt:iso(row.created_at), createdBy:who(row.created_by), brief, evidence, reviews:reviews(id),
+    return {...summary, contentSha256:saved.sha256, createdAt:iso(row.created_at), createdBy:who(row.created_by), brief, evidence, ...withChecks(id, evidence), reviews:reviews(id),
       allowedActions:allowedActions(me, row, !!summary.reviewBlocked)};
   }
   const current = row => ({version:version(row), revision:row.revision, state:row.state, submissionId:submission(row)?.id ?? null, updatedAt:iso(row.updated_at),
@@ -223,7 +232,20 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       const label = records(result.added.length), revision = saveRevision(me, row, `${label} added`, brief, result.evidence);
       changeCase(me, row, 'evidence.added', {summary:`Added ${label}`, set:{revision}});
     }
+    recordChecks(me, row.id, result.checks);
     return {intake:{added:result.added, alreadyHeld:result.alreadyHeld, missing}, case:caseView(me, row.id)};
+  }
+  // Only news is written down: asking again and getting the same answer adds nothing.
+  function recordChecks(me, caseId, found) {
+    if (!found.length) return;
+    const last = new Map(liveChecks(caseId).map(check => [check.evidenceId, check]));
+    const checks = found.filter(check => !last.has(check.evidenceId) || sourceDifferences(last.get(check.evidenceId).record, check.record).length);
+    if (!checks.length) return;
+    const differ = checks.filter(check => check.result === 'different').length;
+    const seq = log('evidence.checked', {by:me.id, caseId, revision:one('SELECT revision FROM cases WHERE id=?', caseId).revision,
+      summary:`Compared ${records(checks.length)} from a file with Ray: ${differ ? `${differ} differ${differ === 1 ? 's' : ''}` : 'no differences'}`});
+    const {nonce, ciphertext, tag} = vault.encrypt(['checks', seq], checks);
+    run('INSERT INTO reasons VALUES(?,?,?,?)', seq, nonce, ciphertext, tag);
   }
   const wrongKind = (row, externalRecordIds) => fail(409, 'wrong_case_kind', row.training ? 'This is a training case. It accepts only made-up records.' :
     'This case accepts only real public records.', {externalRecordIds});
@@ -265,6 +287,10 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       const detail = JSON.parse(row.detail), item = cases.get(row.case_id), broke = () => broken(`Activity entry ${row.seq} does not fit the case it names.`);
       if (['person.created', 'person.changed'].includes(row.action)) people.set(detail.person, detail);
       if (row.action === 'backup.restored') for (const [id, person] of people) if (id !== detail.admin) people.set(id, {...person, active:false});
+      if (row.action === 'evidence.checked') {
+        if (cases.get(row.case_id)?.revision !== row.revision) broke();
+        vault.decrypt(['checks', row.seq], one('SELECT * FROM reasons WHERE seq=?', row.seq) ?? broke());
+      }
       if (!CASE_EVENTS.includes(row.action) || row.action === 'case.exported') continue;
       if (row.action === 'case.created') cases.set(row.case_id, {state:'draft', revision:0, approved:null, submission:null, training:detail.training, creator:row.person_id, change:0, members:new Set([row.person_id]), revisions:[], reviews:[]});
       const state = cases.get(row.case_id) ?? broke();
@@ -530,7 +556,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       const row = /^\d{1,9}$/.test(number) && revisionRow(id, Number(number)) || fail(404, 'revision_not_found', 'This case has no such revision.');
       return {revision:{revision:row.revision, at:iso(row.at), by:who(row.person_id), change:row.change, reviewStatus:reviewStatus(id, row.revision), contentSha256:row.sha256, ...content(row)}};
     }, 'read a revision'),
-    caseActivity:(token, id, query) => caseAct(token, ROLES, id, me => events(query, me.role === 'admin' ? eventView : withReason, `case_id=? AND action IN (${CASE_EVENTS.map(name => `'${name}'`).join()})`, id), 'read activity'),
+    caseActivity:(token, id, query) => caseAct(token, ROLES, id, me => events(query, me.role === 'admin' ? eventView : withReason, `case_id=? AND action IN (${[...CASE_EVENTS, ...SIDE_EVENTS].map(name => `'${name}'`).join()})`, id), 'read activity'),
     exportRevision:(token, id, query) => caseAct(token, TEAM, id, (me, row) => {
       fields(query, ['revision', 'format'], ['working']);
       if (!['json', 'markdown'].includes(query.format)) invalid('format', 'The format must be json or markdown.');
@@ -546,7 +572,7 @@ export function openPilotStore({file, key, now = () => Date.now(), create = fals
       return {format:'ruthless-pilot-export', formatVersion:1, contract:CONTRACT, status:approved ? 'approved' : 'working_copy',
         label:approved ? `APPROVED: revision ${number}` : `WORKING COPY, NOT APPROVED: revision ${number}`, case:{id, title:brief.title, training:!!row.training}, revision:number,
         reviewStatus:status, contentSha256:saved.sha256, approval:approval ? {reviewId:approval.id, submissionId:approval.submissionId, by:approval.by, at:approval.at} : null,
-        caseAtExport:{state:row.state, newestRevision:row.revision}, exportedAt:iso(stamp), exportedBy:{id:me.id, name:me.name}, brief, evidence, reviews:decisions};
+        caseAtExport:{state:row.state, newestRevision:row.revision}, exportedAt:iso(stamp), exportedBy:{id:me.id, name:me.name}, brief, evidence, ...withChecks(id, evidence), reviews:decisions};
     }, 'download a revision'),
     mayReadRay:token => act(token, ['analyst'], () => {}, 'read the Ray feed'),
 

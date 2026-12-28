@@ -4,6 +4,8 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {createPilotAssets} from '../backend/pilot-static.mjs';
+import * as page from '../dist/pilot/pilot-core.mjs';
+import {MAX_BYTES} from '../dist/threat-core.mjs';
 import {serveFrontend} from '../backend/static.mjs';
 import {createCollectionServer} from '../collection/local-service.mjs';
 import {brief, caseAt, passwordFor, rayRecords, samples, startPilot, training} from './support/pilot.mjs';
@@ -399,4 +401,112 @@ test('the pilot serves only its own page and two shared files', async t => {
   const url = `http://127.0.0.1:${desktop.address().port}`, session = await fetch(url + '/api/pilot/session');
   assert.equal(session.status, 404); assert.deepEqual(await session.json(), samples['session.not-offered'].response);
   assert.equal((await fetch(url + '/pilot/')).status, 404);
+});
+
+// ---- A file that claims to come from Ray, then the same record from live Ray
+const rayFile = records => ({acknowledged:true, batch:{format:'ruthless-source-batch', version:2, sourceSystem:'omnis-ray-v1', label:'Ray export', permissionNote:'Reviewed.', records}});
+const recaptured = row => ({...row, recordedAt:'2026-12-28', accessNote:row.accessNote.replace(/Retrieved .*/, 'Retrieved 2026-12-28T15:00:00.000Z.')});
+async function realCase(pilot, records) {
+  const created = good(await pilot.asha.send('POST', '/cases', {body:{title:'Real case', question:'Q?', training:false}})), path = `/cases/${created.id}`;
+  const item = good(await pilot.asha.send('POST', path + '/evidence/file', {version:created.version, body:rayFile(records)}));
+  const cited = good(await pilot.asha.send('PUT', path + '/brief', {version:item.version, body:{...item.brief, findings:[{text:'Finding.', citations:records.map((_, index) => ({evidenceId:`ev-${index + 1}`, relation:'Supports'}))}]}}));
+  const live = async (rows, version) => { pilot.feed = async () => ({records:rows}); return pilot.asha.send('POST', path + '/evidence/ray', {version, body:{acknowledged:true, recordIds:rows.map(row => row.externalRecordId)}}); };
+  const checks = async () => good(await pilot.asha.send('GET', path + '/activity')).events.filter(event => event.action === 'evidence.checked');
+  return {path, live, checks, item:cited};
+}
+const label = (item, id) => page.evidenceRoleLabel(item.evidence.find(entry => entry.id === id), page.latestLiveCheck?.(item, id));
+
+test('live Ray confirms a matching file record, and asking again adds nothing', async t => {
+  const pilot = await startPilot(t), official = {...rayRecords[0], originGroup:'rbi', originBasis:'Issuing authority', originNote:'Official release from the issuing authority.'};
+  const {path, live, checks, item} = await realCase(pilot, [official]);
+  assert.notEqual(label(item, 'ev-1'), 'Official release', 'a file cannot make itself official');
+  const markdown = async revision => (await pilot.asha.send('GET', `${path}/export?revision=${revision}&format=markdown&working=true`)).text;
+  assert.match(await markdown(item.revision), /Live Ray check: none\. The origin is only what the file states/);
+
+  pilot.at('10:20');
+  const reply = await live([recaptured(official)], item.version), after = good(reply);
+  assert.deepEqual(reply.body.intake, {added:[], alreadyHeld:[{externalRecordId:official.externalRecordId, evidenceId:'ev-1'}], missing:[]});
+  assert.deepEqual(after.evidence, item.evidence, 'the file evidence is untouched'); assert.deepEqual(after.brief, item.brief, 'citations stay');
+  for (const key of ['version', 'revision', 'contentSha256']) assert.equal(after[key], item[key], key);
+  assert.equal(after.liveChecks?.length, 1, 'the confirmation is recorded');
+  const [check] = after.liveChecks;
+  assert.equal(check.result, 'confirmed'); assert.deepEqual(check.differences, []); assert.equal(check.at, '2026-12-28T10:20:00.000Z'); assert.equal(check.by.id, pilot.asha.id);
+  assert.deepEqual(check.record, recaptured(official), 'with the live record, its publisher time and its own retrieval time');
+  assert.equal(label(after, 'ev-1'), 'Official release');
+
+  for (const later of ['15:01', '15:02']) {
+    const again = await live([{...recaptured(official), accessNote:official.accessNote.replace(/Retrieved .*/, `Retrieved 2026-12-28T${later}:00.000Z.`)}], item.version);
+    assert.deepEqual(good(again), after, 'no evidence, no revision, no version and no second check');
+  }
+  assert.equal((await checks()).length, 1); assert.equal((await checks())[0].summary, 'Compared 1 record from a file with Ray: no differences');
+  assert.match(await markdown(item.revision), /Live Ray check: the source details match what Ray lists\./);
+  await pilot.reopen(); await pilot.asha.signIn('asha'); assert.deepEqual(good(await pilot.asha.send('GET', path)), after, 'it survives a restart and the full check');
+});
+
+test('live Ray that disagrees with a file is recorded for review, never merged', async t => {
+  const pilot = await startPilot(t), kept = rayRecords[1];
+  const forged = {...kept, originGroup:'a-made-up-group', originBasis:'Issuing authority', originNote:'Official release from the issuing authority.'};
+  const {path, live, checks, item} = await realCase(pilot, [forged, rayRecords[0]]);
+  const reply = await live([recaptured(kept), recaptured(rayRecords[2])], item.version), after = good(reply);
+  assert.deepEqual(reply.body.intake.added.map(row => row.evidenceId), ['ev-3']); assert.deepEqual(reply.body.intake.alreadyHeld.map(row => row.evidenceId), ['ev-1']);
+  assert.deepEqual(after.evidence.slice(0, 2), item.evidence, 'the file evidence is untouched'); assert.deepEqual(after.brief.findings, item.brief.findings);
+  assert.equal(after.liveChecks?.length, 1, 'the disagreement is recorded');
+  const [check] = after.liveChecks;
+  assert.equal(check.evidenceId, 'ev-1'); assert.equal(check.result, 'different');
+  assert.deepEqual(check.differences, ['originGroup', 'originBasis', 'originNote']); assert.deepEqual(check.record, recaptured(kept));
+  assert.equal(label(after, 'ev-1'), 'Official status not confirmed');
+
+  // The group Ray names still counts, so the file cannot pass a shared story off as a separate source.
+  const twin = {...after.evidence[2], id:'ev-9', origin:{...after.evidence[2].origin, group:kept.originGroup}}, evidence = [after.evidence[0], twin];
+  assert.ok(page.isSharedOrigin(after.evidence[0], page.computeOriginGroups(evidence, after), check));
+
+  assert.deepEqual(good(await live([recaptured(kept)], after.version)), after, 'the same answer again adds nothing');
+  assert.equal((await checks()).length, 1); assert.match((await checks())[0].summary, /1 differs$/);
+  const url = `${path}/export?revision=${after.revision}&working=true&format=`;
+  const file = (await pilot.asha.send('GET', url + 'json')).body, text = (await pilot.asha.send('GET', url + 'markdown')).text;
+  assert.deepEqual(file.liveChecks, after.liveChecks); assert.deepEqual(file.evidence, after.evidence);
+  assert.match(text, /RAY LISTS DIFFERENT SOURCE DETAILS/); assert.match(text, /origin basis: file Issuing authority; Ray Not established/);
+
+  // Every field that says where a report came from is compared, one at a time.
+  const base = recaptured(rayRecords[0]), changes = {title:'Other', publisher:'Other', url:'https://example.org/other', reportedAt:'2026-12-01', language:'Other', locator:'Other', accessNote:'Other time. Retrieved 2026-12-28T15:00:00.000Z.',
+    excerpt:'Other', originGroup:'other', originBasis:'Stated credit', originNote:'Other', supersedesExternalRecordId:'ray-' + 'a'.repeat(40), revisionNote:'Other'};
+  for (const [name, value] of Object.entries(changes)) {
+    const next = good(await live([{...base, [name]:value}], after.version));
+    assert.deepEqual(next.liveChecks.at(-1).differences, [name], name); assert.equal(next.evidence.length, 3);
+  }
+
+  // An honest file of a changed headline still matches when only Ray's own capture time moved.
+  const wording = at => ({...rayRecords[2], externalRecordId:'ray-' + 'c'.repeat(40), supersedesExternalRecordId:'ray-' + 'd'.repeat(40), revisionNote:`The publisher changed this headline. Earlier wording captured ${at}.`});
+  const honest = await realCase(pilot, [wording('2026-12-28T08:00:00.000Z')]);
+  assert.equal(good(await honest.live([recaptured(wording('2026-12-28T09:30:00.000Z'))], honest.item.version)).liveChecks[0].result, 'confirmed');
+
+  // It is case content: an admin sees that a comparison happened, never what it said, and the file on disk is unreadable.
+  assert.ok(!('liveChecks' in good(await pilot.meera.send('GET', path))));
+  assert.ok(!stored(pilot.file).includes('a-made-up-group'));
+  const database = new DatabaseSync(pilot.file); database.exec('DELETE FROM reasons'); database.close();
+  assert.throws(() => pilot.store.verify(), /does not fit the case/);
+});
+
+test('one size limit for an evidence file, in the page and on the server', async t => {
+  const pilot = await startPilot(t), limit = page.MAX_FILE_BYTES, size = value => Buffer.byteLength(JSON.stringify(value));
+  // Hindi text is three bytes a letter. Spaces around an excerpt are kept, so they can fill a file exactly.
+  const batchOf = bytes => {
+    const batch = rayFile([{...rayRecords[1], excerpt:'कारण अज्ञात है। '.repeat(200)}]).batch;
+    batch.records[0].excerpt += ' '.repeat(bytes - size(batch));
+    assert.equal(size(batch), bytes); return batch;
+  };
+  for (const [bytes, status] of [[limit - 1, 200], [limit, 200], [limit + 1, 400], [limit + 5000, 413]]) {
+    const created = good(await pilot.asha.send('POST', '/cases', {body:{title:'Size', question:'Q?', training:false}}));
+    const reply = await pilot.asha.send('POST', `/cases/${created.id}/evidence/file`, {version:created.version, body:{batch:batchOf(bytes), acknowledged:true}});
+    assert.equal(reply.status, status, `${bytes} bytes: ${reply.text.slice(0, 200)}`);
+  }
+  assert.equal(limit, MAX_BYTES, 'and the same as the import rules');
+  assert.deepEqual(page.evidenceUpload({a:1}), {batch:{a:1}, acknowledged:true});
+  assert.ok(size(page.evidenceUpload({})) - size({}) <= page.UPLOAD_WRAPPER_BYTES);
+  // The page measures the same bytes as the server, also when a file grows on being written out again.
+  const read = text => page.readEvidenceFile(new Blob([text]));
+  assert.ok((await read(JSON.stringify(batchOf(limit)))).batch);
+  assert.match((await read(JSON.stringify(batchOf(limit + 1)))).error, /larger than 2 MB \(2,000,000 bytes\)/);
+  assert.match((await read(`[${Array(100_000).fill('1e20').join()}]`)).error, /larger than 2 MB/);
+  assert.match((await page.readEvidenceFile(new Blob([new Uint8Array([34, 255, 34])]))).error, /Could not read/, 'broken text is refused, not repaired into something longer');
 });
